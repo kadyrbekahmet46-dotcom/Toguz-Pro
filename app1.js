@@ -89,8 +89,10 @@ async function trainRun(){if(TR.run)return;
  $('tb3').disabled=true;$('tm').textContent='';showTr();
  let lastS=null,lastM=[];
  while(TR.run&&TR.done<TR.games){
-  const s=init(),mvs=[];let n=0;
-  while(TR.run&&!s.over&&n<400){let pk=n===0?(Math.random()<.5?3:6):null;const kk=key(s),op=n<12,d=SH.b[kk],b=(op&&d?d:null)||BK.b[kk]||(op?d:null);
+  const s=init(),mvs=[];let n=0;TR.line=OPEN.length?OPEN[Math.random()*OPEN.length|0]:null;
+  while(TR.run&&!s.over&&n<400){let pk=null;const line=OPEN.length&&TR.line&&n<TR.line.length?TR.line:null;
+   if(line&&legal(s).includes(line[n]-1))pk=line[n]-1;
+   const kk=key(s),op=n<12,d=SH.b[kk],b=(op&&d?d:null)||BK.b[kk]||(op?d:null);
    if(pk==null&&b&&Math.random()<(op?.85:.5)){const e=Object.entries(b).filter(([i])=>s.p[s.turn*9+ +i-1]>0),tot=e.reduce((a,x)=>a+x[1],0);
     if(tot){let r=Math.random()*tot;for(const x of e){r-=x[1];if(r<=0){pk=+x[0]-1;break}}}}
    if(pk==null)pk=trMove(s,TR.ms);
