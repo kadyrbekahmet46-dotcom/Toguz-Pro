@@ -85,9 +85,9 @@ function showTr(){const t=TR;if(t.fast){$('bd').hidden=true;$('bd').innerHTML=''
   :'«Бастау» түймесін басыңыз: екі қозғалтқыш бір-бірімен ойнайды.';
  $('inf').innerHTML=`<div class="note">Оқу қоры: ${Object.keys(BK.b).length} позиция, ${BK.g} партия. Бот осы қорды «Қозғалтқыш» режимінде де қолданады.</div>`+(t.sent?`<div class="note">Supabase-ке жіберілді: ${t.sent} партия (мақұлдауды күтеді).</div>`:'')+(t.err?`<div class="note">Supabase қатесі: ${esc(String(t.err)).slice(0,120)}</div>`:'');
  $('res').innerHTML='';$('tbar').style.width=(t.games?Math.min(100,t.done/t.games*100):0)+'%'}
-function trMove(s,ms){const sc=think(s,ms,6).sort((a,b)=>b.v-a.v),top=sc.filter(x=>x.v>=sc[0].v-2);return top[Math.random()*top.length|0].i}
+function trMove(s,ms){const sc=think(s,ms,8).sort((a,b)=>b.v-a.v),top=sc.filter(x=>x.v>=sc[0].v-2);return top[Math.random()*top.length|0].i}
 async function trainRun(){if(TR.run)return;
- TR.run=true;TR.done=TR.w=TR.b=TR.dr=TR.pos=TR.sent=0;TR.err='';TR.games=+$('tgm').value||30;TR.ms=+$('tsp').value||120;TR.fast=!!$('tfb').checked;
+ TR.run=true;TR.done=TR.w=TR.b=TR.dr=TR.pos=TR.sent=0;TR.err='';TR.games=+$('tgm').value||30;TR.ms=+$('tsp').value||400;TR.fast=!!$('tfb').checked;
  $('tb3').disabled=true;$('tm').textContent='';showTr();
  let lastS=null,lastM=[];
  while(TR.run&&TR.done<TR.games){
@@ -152,3 +152,4 @@ function learn(st,gs,sd){let mv=0,cut=0;for(const a of gs){let s=init(),e=[];st.
  for(const[k,p,t]of e){const o=st.b[k]||(st.b[k]={});o[p]=(o[p]||0)+((st===BK||st===SH)&&w===t?3:1);mv++}}return{mv,cut}}
 $('ba').onclick=()=>{const gs=$('bg').value.split(/\n\s*\n/).map(parse).filter(a=>a.length);if(!gs.length){$('bm').textContent='Партия жазыңыз.';return}
  const r=learn(BK,gs,2);bsv();Promise.all(gs.map(a=>sbPush(a.map(m=>m.p).join('')))).then(rs=>{$('bm').textContent+=' Дерекқор: '+(rs.every(x=>x==='ok')?'жіберілді (мақұлдауды күтеді).':rs.find(x=>x!=='ok'))});$('bm').textContent=`${gs.length} партия, ${r.mv} жүріс үйренді.`+(r.cut?` ${r.cut} партия ереже қатесінен ерте тоқтады.`:'');$('bg').value=''};
+(function(){const s=$('tsp');if(s&&s.options){const mp={'40':'150','120':'400','300':'1000'};Array.from(s.options).forEach(o=>{if(mp[o.value])o.value=mp[o.value]});s.value='400'}})();
