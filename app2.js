@@ -85,10 +85,10 @@ document.querySelectorAll('[data-tm]').forEach(b=>b.onclick=async()=>{try{openMa
 $('tc').onclick=async()=>{const n=$('tn').value.trim(),st=Date.now()+Math.max(0,+$('ts').value||0)*60000,en=st+Math.max(5,+$('td').value||60)*60000;
  try{await rpc('create_tournament',{n,st:new Date(st).toISOString(),en:new Date(en).toISOString()});$('tn').value='';listTour()}catch(e){$('lm').textContent='Қате: '+e.message}};
 try{$('em').value=localStorage.getItem('tz_lg')||''}catch(e){}
-let SH={g:0,b:{}};const SB={u:'https://iygzrmtafvkggtcnkybo.supabase.co',k:'sb_publishable_93C21ltcbaPoWGcTKM02cg_Fy9hm0qG'};
+let SH={g:0,b:{}},OPEN=[];const SB={u:'https://iygzrmtafvkggtcnkybo.supabase.co',k:'sb_publishable_93C21ltcbaPoWGcTKM02cg_Fy9hm0qG'};
 const sbh=()=>({apikey:SB.k,...(SB.k.startsWith('eyJ')?{Authorization:'Bearer '+SB.k}:{}),'Content-Type':'application/json'});
 async function sbPush(h){if(!SB.u||!h)return 'config';try{const r=await fetch(SB.u+'/rest/v1/games',{method:'POST',headers:{...sbh(),Prefer:'return=minimal'},body:JSON.stringify({moves:h})});return r.ok?'ok':r.status+' '+(await r.text()).slice(0,140)}catch(e){return 'network: '+e.message}}
-async function sbPull(){if(!SB.u)return;try{const r=await fetch(SB.u+'/rest/v1/games?select=moves&approved=eq.true&limit=2000',{headers:sbh()}),a=await r.json();if(!Array.isArray(a))return;SH={g:0,b:{}};learn(SH,a.map(x=>[...x.moves].map(p=>({p:+p}))),2)}catch(e){}}
+async function sbPull(){if(!SB.u)return;try{const r=await fetch(SB.u+'/rest/v1/games?select=moves&approved=eq.true&order=id.asc&limit=2000',{headers:sbh()}),a=await r.json();if(!Array.isArray(a))return;SH={g:0,b:{}};learn(SH,a.map(x=>[...x.moves].map(p=>({p:+p}))),2);OPEN=a.slice(0,50).filter(x=>x.moves&&(x.moves[0]==='4'||x.moves[0]==='7')).map(x=>[...x.moves].slice(0,12).map(Number)).filter(l=>l.length>1)}catch(e){}}
 sbPull();
 function go(m){$('home').hidden=true;$('app').hidden=false;setMode(m)}
 $('pl0').onclick=()=>go('play');document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
