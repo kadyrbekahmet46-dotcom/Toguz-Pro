@@ -191,7 +191,8 @@ footer{color:var(--mu);font-size:12px;padding:34px 0 40px}
 </div>
 
 <div id="trp" hidden>
-<div class="row"><select id="tgm" class="in"><option value="10">10 партия</option><option value="30" selected>30 партия</option><option value="100">100 партия</option></select><select id="tsp" class="in"><option value="40">Жылдам</option><option value="120" selected>Қалыпты</option><option value="300">Баяу</option></select><button class="btn" id="tb3">Бастау</button><button class="btn g" id="ts3">Тоқтату</button></div>
+<div class="row"><select id="tgm" class="in"><option value="10">10 партия</option><option value="30" selected>30 партия</option><option value="100">100 партия</option><option value="300">300 партия</option><option value="1000">1000 партия</option></select><select id="tsp" class="in"><option value="40">Жылдам</option><option value="120" selected>Қалыпты</option><option value="300">Баяу</option></select><button class="btn" id="tb3">Бастау</button><button class="btn g" id="ts3">Тоқтату</button></div>
+<div class="row"><label class="note"><input type="checkbox" id="tfb" checked> Тақтаны көрсетпей, жылдам ойнату (тек прогресс көрінеді)</label></div>
 <div class="note" id="tm">Екі қозғалтқыш өзара ойнайды. Жеңген жақтың жүрістері оқу қорына (дебют кітапханасына) қосылады — сондықтан «Қозғалтқыш» режиміндегі бот та уақыт өте күшейеді.</div>
 <div class="bar"><div id="tbar" style="width:0%"></div></div>
 <div class="row"><label class="note"><input type="checkbox" id="tup" checked> Үйренген партияларды Supabase-ке жіберу (мақұлдаудан кейін барлығына тарайды)</label></div>
@@ -314,8 +315,8 @@ $('ex').onclick=()=>{let s=init(),m=[];for(let k=0;k<36&&!s.over;k++){const l=le
 $('go').onclick=run;
 $('fl').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(t=>{$('rec').value=t;run()})};
 
-let TR={run:false,games:30,ms:120,done:0,w:0,b:0,dr:0,pos:0,sent:0,err:''};
-function showTr(){board(g,false);const t=TR;
+let TR={run:false,games:30,ms:120,done:0,w:0,b:0,dr:0,pos:0,sent:0,err:'',fast:false};
+function showTr(){const t=TR;if(t.fast){$('bd').hidden=true;$('bd').innerHTML=''}else{$('bd').hidden=false;board(g,false)}
  $('stt').textContent=t.run?`Жаттығу жүріп жатыр: ${t.done}/${t.games} партия · ақ ${t.w} : ${t.b} қара · тең ${t.dr}`
   :t.done?`Жаттығу аяқталды: ${t.done} партия · ақ ${t.w} : ${t.b} қара · тең ${t.dr}. Оқу қорына ${t.pos} жүріс қосылды.`
   :'«Бастау» түймесін басыңыз: екі қозғалтқыш бір-бірімен ойнайды.';
@@ -323,23 +324,28 @@ function showTr(){board(g,false);const t=TR;
  $('res').innerHTML='';$('tbar').style.width=(t.games?Math.min(100,t.done/t.games*100):0)+'%'}
 function trMove(s,ms){const sc=think(s,ms,6).sort((a,b)=>b.v-a.v),top=sc.filter(x=>x.v>=sc[0].v-2);return top[Math.random()*top.length|0].i}
 async function trainRun(){if(TR.run)return;
- TR.run=true;TR.done=TR.w=TR.b=TR.dr=TR.pos=TR.sent=0;TR.err='';TR.games=+$('tgm').value||30;TR.ms=+$('tsp').value||120;
- $('tb3').disabled=true;$('tm').textContent='';
+ TR.run=true;TR.done=TR.w=TR.b=TR.dr=TR.pos=TR.sent=0;TR.err='';TR.games=+$('tgm').value||30;TR.ms=+$('tsp').value||120;TR.fast=!!$('tfb').checked;
+ $('tb3').disabled=true;$('tm').textContent='';showTr();
+ let lastS=null,lastM=[];
  while(TR.run&&TR.done<TR.games){
   const s=init(),mvs=[];let n=0;
   while(TR.run&&!s.over&&n<400){let pk=null;const b=BK.b[key(s)];
    if(b&&Math.random()<.5){const e=Object.entries(b).filter(([i])=>s.p[s.turn*9+ +i-1]>0),tot=e.reduce((a,x)=>a+x[1],0);
     if(tot){let r=Math.random()*tot;for(const x of e){r-=x[1];if(r<=0){pk=+x[0]-1;break}}}}
    if(pk==null)pk=trMove(s,TR.ms);
-   mvs.push(pk+1);setLM(s,pk);mov(s,pk);n++;g=cl(s);hist=mvs.slice();showTr();await tick()}
+   mvs.push(pk+1);n++;
+   if(TR.fast){mov(s,pk);if(n%60===0){g=cl(s);lastS=s;lastM=mvs.slice();showTr();await new Promise(r=>setTimeout(r,0))}}
+   else{setLM(s,pk);mov(s,pk);g=cl(s);hist=mvs.slice();showTr();await tick()}}
   if(!TR.run)break;
+  lastS=s;lastM=mvs.slice();
   const r=s.k[0]>s.k[1]?'w':s.k[1]>s.k[0]?'b':'d';
   if(r==='w')TR.w++;else if(r==='b')TR.b++;else TR.dr++;
   if(Object.keys(BK.b).length<30000)TR.pos+=learn(BK,[mvs.map(p=>({p}))],2).mv;
   TR.done++;bsv();
   if($('tup').checked&&TR.sent<50){const rr=await sbPush(mvs.join(''));if(rr==='ok')TR.sent++;else TR.err=rr}
   showTr()}
- TR.run=false;$('tb3').disabled=false;showTr()}
+ TR.run=false;$('tb3').disabled=false;
+ if(lastS){g=cl(lastS);hist=lastM.slice()}TR.fast=false;showTr()}
 $('tb3').onclick=trainRun;
 $('ts3').onclick=()=>{TR.run=false;$('tm').textContent='Тоқтатылды.'};
 $('tcl').onclick=()=>{BK={g:0,b:{}};bsv();TR.done=TR.w=TR.b=TR.dr=TR.pos=0;showTr();$('tm').textContent='Оқу қоры тазаланды.'};
