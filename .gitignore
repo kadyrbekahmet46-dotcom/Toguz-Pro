@@ -7,3 +7,8 @@ dist
 .DS_Store
 *.log
 /freebuff-sites-build/
+tools/tg/node_modules
+tools/tg/out
+tools/tg/inbox/*
+!tools/tg/inbox/.gitkeep
+tools/tg/*.traineddata

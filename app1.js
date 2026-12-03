@@ -7,22 +7,22 @@ const tick=()=>new Promise(r=>setTimeout(r,12));
 
 // Қозғалтқыш бөлек Web Worker-де жүреді: браузер қатпайды, сондықтан
 // «Толық күш» деңгейі бірнеше секунд терең ойлай алады.
-const LV=[{n:'Жылдам',ms:400,d:16},{n:'Шебер',ms:1500,d:24},{n:'Толық күш',ms:4500,d:40}];
+const LV=[{n:'Жылдам',ms:400,d:18},{n:'Шебер',ms:1800,d:28},{n:'Толық күш',ms:6000,d:64}];
 let lvl=2,WK=null,wkId=0,wkPend=null;
 function worker(){if(WK!==null)return WK;try{
   const url=new URL('engine.js',location.href).href;
-  const code='importScripts('+JSON.stringify(url)+');self.onmessage=function(ev){var d=ev.data,r=TZ.think(d.s,d.ms,d.d,function(p){self.postMessage({id:d.id,p:p})});self.postMessage({id:d.id,r:{l:r,dp:r.depth,n:r.nodes,t:r.ms}})};';
+  const code='importScripts('+JSON.stringify(url)+');self.onmessage=function(ev){var d=ev.data,r=TZ.think(d.s,d.ms,d.d,function(p){self.postMessage({id:d.id,p:p})},d.ex);self.postMessage({id:d.id,r:{l:r,dp:r.depth,n:r.nodes,t:r.ms}})};';
   WK=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
   WK.onmessage=ev=>{const m=ev.data,w=wkPend;if(!w||w.id!==m.id)return;
    if(m.p){if(w.prog)w.prog(m.p);return}wkPend=null;const r=m.r||{},a=(r.l||[]).slice();a.depth=r.dp;a.nodes=r.n;a.ms=r.t;w.res(a)};
   WK.onerror=()=>{WK=false;const w=wkPend;wkPend=null;if(w)w.res(null)};
  }catch(e){WK=false}
  return WK}
-function thinkDeep(s,ms,d,prog){const w=worker();
+function thinkDeep(s,ms,d,prog,ex){const w=worker();
  if(!w)return Promise.resolve(think(s,ms,d));
- return new Promise(res=>{wkPend={id:++wkId,prog,res};try{w.postMessage({id:wkId,s:s,ms:ms,d:d})}catch(e){wkPend=null;res(null)}})}
+ return new Promise(res=>{wkPend={id:++wkId,prog,res};try{w.postMessage({id:wkId,s:s,ms:ms,d:d,ex:!!ex})}catch(e){wkPend=null;res(null)}})}
 
-let mode='play',g=init(),hist=[],busy=false,A=null,cur=0,me=0,cp='',src='',lastF=-1,learned=null,P={};
+let mode='play',g=init(),hist=[],busy=false,A=null,cur=0,me=0,cp='',src='',lastF=-1,learned=null,P={},FORCE=null,OPENS=[];
 try{P=JSON.parse(localStorage.getItem('jq_pl')||'{}')}catch(e){}
 // Оқу қорының нұсқасы: ескі (жеңілмеген партиялар да араласқан) қор қайта жиналмайды.
 const BKV=2;let BK={g:0,b:{},v:BKV};
@@ -55,7 +55,7 @@ function board(s,click){const o=me*9;
  const T=[8,7,6,5,4,3,2,1,0].map(j=>cell((o+9+j)%18,0,1)).join(''),B=[0,1,2,3,4,5,6,7,8].map(j=>cell(o+j,1,0)).join('');
  const nt=mode==='an'?'Ойыншы 2':mode==='tr'?'ЖИ 2 (қара)':on()+' ('+(me?'ақ':'қара')+')',nb=mode==='an'?'Ойыншы 1':mode==='tr'?'ЖИ 1 (ақ)':'Сіз ('+(me?'қара':'ақ')+')';
  $('bd').innerHTML=`<div class="bo"><div class="pb"><span>${esc(nt)}</span><span>қазан <b>${s.k[1-me]}</b></span></div><div class="gr">${T}</div><div class="gr" style="margin-top:6px">${B}</div><div class="pb" style="padding:8px 6px 2px"><span>${nb}</span><span>қазан <b>${s.k[me]}</b></span></div>${lmText()}</div>`}
-function show(){if(mode==='tr')return showTr();if(mode!=='an'){if(mode==='play'&&g.over&&learned!==hist){learned=hist;const w=g.k[0]>g.k[1]?0:g.k[1]>g.k[0]?1:-1;if(w>=0&&hist.length){learn(BK,[hist.map(p=>({p}))],w);bsv();sbPush(hist.join(''));src=(src?src+' ':'')+'Партия кітапханаға қосылды.'}
+function show(){if(mode==='tr')return showTr();if(mode!=='an'){if(mode==='play'&&g.over&&learned!==hist){learned=hist;const w=g.k[0]>g.k[1]?0:g.k[1]>g.k[0]?1:-1;if(w>=0&&hist.length){learn(BK,[hist.map(p=>({p}))],w,{q:1});bsv();sbPush(hist.join(''));src=(src?src+' ':'')+'Партия кітапханаға қосылды.'}
   if(hist.length)recB(g.k[me]>81?'w':g.k[1-me]>81?'l':'d')}board(g,!busy&&!g.over&&g.turn===me);
   $('stt').textContent=g.over?(g.k[me]>81?'Жеңдіңіз! ':g.k[1-me]>81?on()+' жеңді. ':'Тең ойын. ')+`Есеп ${g.k[me]}:${g.k[1-me]}`:busy?on()+' ойланып жатыр…':g.turn===me?'Жүріс сіздікі. Отауды таңдаңыз.':on()+' жүрісін күтіңіз…';
   if(mode==='on'&&seat<0)$('stt').textContent='Көрермен режимі: тек қарап отырсыз.';
@@ -66,6 +66,7 @@ $('bd').onclick=async e=>{const b=e.target.closest('.pit');if(!b||mode==='an'||b
  const i=+b.dataset.i;hist.push(i+1);setLM(g,i);mov(g,i);src='';if(mode==='on'){sendMv();return show()}if(g.over)return show();await bot()};
 async function bot(){busy=true;show();await tick();let pk=null;const fst=mode!=='on'&&!hist.length;if(fst)pk=Math.random()<.5?3:6;
  const gg=g,mm=mode;
+ if(FORCE&&hist.length<FORCE.length&&g.turn!==me){const p=FORCE[hist.length]-1;if(legal(g).includes(p))pk=p}
  const B=cp?P[cp]&&P[cp].b[key(g)]:BK.b[key(g)]||SH.b[key(g)];
  if(pk==null&&B){const e=Object.entries(B).filter(([i])=>g.p[g.turn*9+ +i-1]>0),t=e.reduce((a,x)=>a+x[1],0);
   if(t){let r=Math.random()*t;for(const x of e){r-=x[1];if(r<=0){pk=+x[0]-1;break}}if(pk==null)pk=+e[0][0]-1;src=cp?`${esc(cp)} бұл позицияда ${t} рет ойнаған (оның ойындарынан).`:'Жүріс дебют кітапханасынан алынды.'}}
@@ -84,7 +85,7 @@ function setMode(m){mode=m;['stt','bd','inf','res'].forEach(x=>$(x).hidden=false
  if(m==='pl'){cp=$('sel').value;me=+$('sd').value;$('pm').textContent=cp&&P[cp]?`${cp}: ${P[cp].g} партия негізінде ойнайды.`:'Алдымен «Ойыншы қосу» арқылы ойыншының партияларын енгізіңіз.'}else{cp='';me=m==='play'?+$('ec').value:m==='on'?Math.max(seat,0):0}
  if(m!=='an'&&m!=='on'){g=init();hist=[];busy=false;src='';lastF=-1}
  if((m==='play'||m==='pl')&&me===1)bot();else show();if(m==='on')lobbyUI();else stopPoll()}
-$('nw').onclick=()=>{g=init();hist=[];busy=false;src='';lastF=-1;if(me===1)bot();else show()};
+$('nw').onclick=()=>{FORCE=null;g=init();hist=[];busy=false;src='';lastF=-1;if(me===1)bot();else show()};
 $('lv').onclick=()=>{lvl=(lvl+1)%LV.length;$('lv').textContent='Деңгей: '+LV[lvl].n;$('nw').onclick()};
 $('toan').onclick=()=>{$('rec').value=hist.join(' ');setMode('an');run()};
 $('ex').onclick=()=>{let s=init(),m=[];for(let k=0;k<36&&!s.over;k++){const l=legal(s),i=l[Math.random()*l.length|0];m.push(i+1);mov(s,i)}$('rec').value=m.join(' ');run()};
@@ -92,7 +93,7 @@ $('go').onclick=run;
 $('fl').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(t=>{$('rec').value=t;run()})};
 
 let TR={run:false,games:30,ms:120,done:0,w:0,b:0,dr:0,pos:0,sent:0,err:'',fast:false,seen:new Set()};
-function showTr(){const t=TR;if(t.fast){$('bd').hidden=true;$('bd').innerHTML=''}else{$('bd').hidden=false;board(g,false)}
+function showTr(){if($('opn'))openList();const t=TR;if(t.fast){$('bd').hidden=true;$('bd').innerHTML=''}else{$('bd').hidden=false;board(g,false)}
  $('stt').textContent=t.run?`Жаттығу жүріп жатыр: ${t.done}/${t.games} партия · ақ ${t.w} : ${t.b} қара · тең ${t.dr}`
   :t.done?`Жаттығу аяқталды: ${t.done} партия · ақ ${t.w} : ${t.b} қара · тең ${t.dr}. Оқу қорына ${t.pos} жүріс қосылды.`
   :'«Бастау» түймесін басыңыз: екі қозғалтқыш бір-бірімен ойнайды.';
@@ -134,24 +135,54 @@ function parse(t){const out=[];for(const ln of t.split(/\n/)){if(/[^\d\s.,;)xX×
  for(let x of tk){x=x.replace(/^\d+[.)]+/,'');const m=x.match(/^([1-9])([1-9])?([xX×])?$/);if(m)out.push({p:+m[1],d:m[2]?+m[2]:0,x:!!m[3]})}}return out}
 async function run(){const mv=parse($('rec').value);if(!mv.length){$('msg').textContent='Жүрістер табылмады. Отау нөмірлерін (1–9) жазыңыз.';return}
  $('go').disabled=true;let s=init();const st=[s],pl=[];let err='';
+ // Барлық позицияға бірдей уақыт: бағалар өзара салыстырмалы болуы үшін.
+ const budget=Math.max(180,Math.min(700,Math.round(4200/Math.max(6,mv.length))));
  for(let k=0;k<mv.length;k++){const i=mv[k].p-1;
   if(s.over||s.p[s.turn*9+i]<=0){err=`${k+1}-жүріс (отау ${mv[k].p}) ережеге сай емес: отау бос немесе партия аяқталған. Талдау осы жерде тоқтады.`;break}
   $('msg').textContent=`Талдауда: ${k+1} / ${mv.length}`;await tick();
-  const sc=root(s,5).sort((a,b)=>b.v-a.v),pv=sc.find(x=>x.i===i),wb=wp(sc[0].v),L=wb-wp(pv.v);let q;
-  if(pv.v>=sc[0].v-1e-9){const gap=sc[1]?wb-wp(sc[1].v):0;q=gap>=18&&wb>=45?0:gap>=7?1:2}else q=L<3?3:L<7?4:L<14?5:L<25?6:7;
+  const pos=cl(s);
+  let sc=await thinkDeep(pos,budget,24,null,true);
+  if(!sc||!sc.length)sc=think(pos,budget,24,null,true);
+  if(!sc||!sc.length){err='Қозғалтқыш бұл позицияны бағалай алмады.';break}
+  sc.sort((a,b)=>b.v-a.v);
+  // sc — жүріс жасайтын жақтың көзімен. Барлық бағаны ақ (1-ші) көзқарасына аударамыз.
+  const flip=s.turn===1,val=x=>flip?-x.v:x.v;
+  const best=sc[0],bw=val(best),wb=wp(bw),pv=sc.find(x=>x.i===i)||best,pw=val(pv),w2=wp(pw);
+  const loss=Math.max(0,wb-w2),dcp=Math.max(0,bw-pw),isBest=i===best.i||loss<0.2;
+  const gap=sc[1]?Math.max(0,wb-wp(val(sc[1]))):0;
+  // Баға айырмасы пайызбен ЖӘНЕ сантиқазанмен тексеріледі: ұсақ тербеліс
+  // «қате» деп белгіленбейді, сондықтан дұрыс жүріс қате болып көрінбейді.
+  let q;
+  if(isBest)q=gap>=15&&wb>=42?0:2;
+  else if(loss<1.5&&dcp<120)q=1;
+  else if(loss<3.5&&dcp<180)q=2;
+  else if(loss<6)q=3;
+  else if(loss<10)q=4;
+  else if(loss<17)q=5;
+  else if(loss<27)q=6;
+  else q=7;
   const f=s.turn*9+i,nn=s.p[f],ld=(nn===1?f+1:f+nn-1)%18,wt=s.t[s.turn],s2=mov(cl(s),i),bad=(mv[k].d&&mv[k].d!==ld%9+1)||(mv[k].x&&s2.t[s.turn]===wt);
-  pl.push({i:mv[k].p,b:sc[0].i+1,q,w:wp(pv.v),wb,who:s.turn,bad});s=s2;st.push(s)}
- A={st,pl,err};cur=st.length-1;$('go').disabled=false;
- const nb=pl.filter(x=>x.bad).length;$('msg').textContent=err||`Дайын: ${pl.length} жүріс талданды.`+(nb?` ⚠ ${nb} жүріс жазбамен сәйкес келмейді (соңғы отау немесе тұздық).`:'');show()}
+  pl.push({i:mv[k].p,b:best.i+1,q,w:w2,wb,who:s.turn,bad,loss,depth:sc.depth||0});s=s2;st.push(s)}
+ A={st,pl,err,ms:budget};cur=st.length-1;$('go').disabled=false;
+ const nb=pl.filter(x=>x.bad).length;$('msg').textContent=err||`Дайын: ${pl.length} жүріс талданды (әр позицияға ${budget} мс). Барлық жүріс бір тереңдікте, бір бағалаумен салыстырылды.`+(nb?` ⚠ ${nb} жүріс жазбамен сәйкес келмейді (соңғы отау немесе тұздық).`:'');show()}
 function drawA(){const{st,pl}=A,n=pl.length;
- const w1=cur<n?(pl[cur].who===0?pl[cur].wb:100-pl[cur].wb):(n?(pl[n-1].who===0?pl[n-1].w:100-pl[n-1].w):50);
+ // wb — ақтың жеңіс мүмкіндігі (ақ көзқарасында сақталады).
+ const w1=cur>0&&pl[cur-1]?pl[cur-1].wb:n&&pl[n-1]?pl[n-1].wb:50;
  $('stt').textContent=cur===0?'Бастапқы позиция':`${cur}-жүрістен кейінгі позиция`;
  let h=`<div class="bar"><div style="width:${w1.toFixed(0)}%"></div></div><div class="note">Бірінші ойыншының жеңіс мүмкіндігі: ${w1.toFixed(0)}%</div>
  <div class="row"><button class="btn g" onclick="mvTo(cur-1)">◀</button><button class="btn g" onclick="mvTo(cur+1)">▶</button>`;
- if(cur<n)h+=`<span class="note">Келесі: отау ${pl[cur].i}${pl[cur].b!==pl[cur].i?`, қозғалтқыш ұсынады: отау ${pl[cur].b}`:' — қозғалтқыш та осыны таңдайды'}</span>`;
+ if(cur<n)h+=`<span class="note">Келесі: отау ${pl[cur].i}${pl[cur].b!==pl[cur].i?`, қозғалтқыш ұсынады: отау ${pl[cur].b}`:' — қозғалтқыш та осыны таңдайды'} · жоғалтқан үлесі ${pl[cur].loss.toFixed(1)}%</span>`;
  $('inf').innerHTML=h+'</div>';
  const cnt=Array(8).fill(0);pl.forEach(x=>cnt[x.q]++);
- $('res').innerHTML=`<div class="chips">${cnt.map((c,q)=>c?`<span><b>${c}</b> ${G[q]}</span>`:'').join('')}</div><div class="list">`+pl.map((x,k)=>`<div class="mv${cur===k+1?' on':''}" onclick="mvTo(${k+1})"><span>${Math.floor(k/2)+1}.${k%2?'..':''}</span><span>отау ${x.i}${x.bad?' ⚠':''}</span><span class="bd g${x.q}">${GM[x.q]} ${G[x.q]}</span><small>${x.w.toFixed(0)}%</small></div>`).join('')+'</div>'+(A.err?`<p class="note">${A.err}</p>`:'')}
+ const last=st[st.length-1],k0=last.k[0],k1=last.k[1],win=k0>k1?0:k1>k0?1:-1;
+ const bads=pl.filter(x=>x.q>=7).length,mis=pl.filter(x=>x.q===6).length;
+ const cntSide=w=>pl.filter(x=>x.who===w&&x.q>=6).length;
+ const gate=win>=0&&!bads&&mis<=2;A.gate=gate;
+ const gateMsg=win<0?'Тең ойын: оқу қорына тек жеңген жақтың жүрістері жазылады.':gate?'Партия сапасы жақсы: «Дебют ретінде үйрету» дұрыс жүрістерді ғана қорға қосады.':`Партияда ${bads} өрескел қате, ${mis} қателік бар — дебют ретінде үйретілмейді.`;
+ $('res').innerHTML=`<div class="chips">${cnt.map((c,q)=>c?`<span><b>${c}</b> ${G[q]}</span>`:'').join('')}</div>`
+ +`<div class="note">1-ші ойыншы: ${cntSide(0)} қате/олақ · 2-ші ойыншы: ${cntSide(1)} қате/олақ · ең үлкен жоғалту ${Math.max(0,...pl.map(x=>x.loss)).toFixed(1)}%</div>`
+ +`<div class="list">`+pl.map((x,k)=>`<div class="mv${cur===k+1?' on':''}" onclick="mvTo(${k+1})"><span>${Math.floor(k/2)+1}.${k%2?'..':''}</span><span>отау ${x.i}${x.bad?' ⚠':''}</span><span class="bd g${x.q}">${GM[x.q]} ${G[x.q]}</span><small>${x.w.toFixed(0)}%</small></div>`).join('')+'</div>'
+ +`<div class="row"><button class="btn g" onclick="learnA()">Дебют ретінде үйрету</button></div><div class="note" id="lan">${gateMsg}</div>`+(A.err?`<p class="note">${A.err}</p>`:'')}
 function mvTo(k){if(!A)return;cur=Math.max(0,Math.min(A.st.length-1,k));show()}
 $('sel').onchange=$('sd').onchange=()=>setMode('pl');
 $('ec').onchange=()=>setMode('play');
@@ -160,14 +191,54 @@ $('pa').onclick=()=>{const n=$('pn').value.trim().slice(0,30),sd=+$('ps').value,
  const pl=P[n]||(P[n]={g:0,b:{}});const{mv,cut}=learn(pl,gs,sd);
  sv();fillSel();$('sel').value=n;setMode('pl');$('pm').textContent=`${n}: ${gs.length} партия, ${mv} жүріс қосылды.`+(cut?` ${cut} партия ереже қатесінен ерте тоқтады.`:'')+' Енді ойнаңыз.';
  $('pn').value=$('pg').value=''};
-function learn(st,gs,sd){let mv=0,cut=0;const book=st===BK||st===SH;
- for(const a of gs){let s=init(),e=[];for(const m of a){if(s.over||s.p[s.turn*9+m.p-1]<=0){cut++;break}if(book||sd===2||s.turn===sd)e.push([key(s),m.p,s.turn]);mov(s,m.p-1)}
+function learn(st,gs,sd,opt){let mv=0,cut=0;const book=st===BK||st===SH,qf=!!(book&&opt&&opt.q);
+ for(const a of gs){let s=init(),e=[];for(const m of a){if(s.over||s.p[s.turn*9+m.p-1]<=0){cut++;break}if(book||sd===2||s.turn===sd)e.push([key(s),m.p,s.turn,m.ok!==false,qf?cl(s):null]);mov(s,m.p-1)}
  const w=s.over?(s.k[0]>s.k[1]?0:s.k[1]>s.k[0]?1:-1):-2;
  // Оқу қорына тек жеңіспен аяқталған партияның жеңген жағының жүрістері жазылады.
  // Ақ жеңсе — сол жүрістер ақ болып, қара жеңсе — қара болып ойналады (key ішінде кезек бар).
+ // Талдауда немесе сапа сүзгісінде «дұрыс емес» деп танылған жүріс үйретілмейді.
  if(book&&w<0)continue;
  st.g++;
- for(const[k,p,t]of e){if(book&&t!==w)continue;const o=st.b[k]||(st.b[k]={});o[p]=(o[p]||0)+(book?3:1);mv++}}return{mv,cut}}
+ for(const[k,p,t,ok,pos]of e){if(book&&t!==w)continue;if(book&&!ok)continue;if(qf&&pos&&!goodMove(pos,p-1))continue;const o=st.b[k]||(st.b[k]={});o[p]=(o[p]||0)+(book?3:1);mv++}}return{mv,cut}}
+// Жүріс статикалық баға бойынша үздік бағадан 160 сантиқазаннан артық жоғалтпаса — «дұрыс».
+function goodMove(s,i){const sc=root(s,1);if(!sc.length)return true;const flip=s.turn===1,val=x=>flip?-x.v:x.v,best=val(sc[0]),p=sc.find(x=>x.i===i);return !p||best-val(p)<=160}
 $('ba').onclick=()=>{const gs=$('bg').value.split(/\n\s*\n/).map(parse).filter(a=>a.length);if(!gs.length){$('bm').textContent='Партия жазыңыз.';return}
- const r=learn(BK,gs,2);bsv();Promise.all(gs.map(a=>sbPush(a.map(m=>m.p).join('')))).then(rs=>{$('bm').textContent+=' Дерекқор: '+(rs.every(x=>x==='ok')?'жіберілді (мақұлдауды күтеді).':rs.find(x=>x!=='ok'))});$('bm').textContent=`${gs.length} партия, ${r.mv} жүріс үйренді.`+(r.cut?` ${r.cut} партия ереже қатесінен ерте тоқтады.`:'');$('bg').value=''};
+ const r=learn(BK,gs,2,{q:1});bsv();Promise.all(gs.map(a=>sbPush(a.map(m=>m.p).join('')))).then(rs=>{$('bm').textContent+=' Дерекқор: '+(rs.every(x=>x==='ok')?'жіберілді (мақұлдауды күтеді).':rs.find(x=>x!=='ok'))});$('bm').textContent=`${gs.length} партия, ${r.mv} жүріс үйренді.`+(r.cut?` ${r.cut} партия ереже қатесінен ерте тоқтады.`:'');$('bg').value=''};
 (function(){const s=$('tsp');if(s&&s.options){const mp={'40':'150','120':'400','300':'1000'};Array.from(s.options).forEach(o=>{if(mp[o.value])o.value=mp[o.value]});s.value='400'}})();
+
+// Талдау нәтижесін дебют қорына қосу: тек жеңген жақтың дұрыс жүрістері.
+function learnA(){if(!A||!A.pl.length)return;const pl=A.pl,l=$('lan');
+ if(!A.gate){if(l)l.textContent='Партияда өрескел қателер бар — алдымен дұрыс ойнаңыз, сонда үйретемін.';return}
+ const last=A.st[A.st.length-1],w=last.k[0]>last.k[1]?0:1,good=new Set();
+ pl.forEach((x,k)=>{if(x.who===w&&x.q<=4&&!x.bad)good.add(k)});
+ if(!good.size){if(l)l.textContent='Дұрыс жүрістер табылмады.';return}
+ const r=learn(BK,[pl.map((x,k)=>({p:x.i,ok:good.has(k)}))],w,{q:1});
+ bsv();if(l)l.textContent=r.mv+' дұрыс жүріс дебют қорына қосылды. Бот енді осы дебютті ойнайды.';openList()}
+
+// Оқу қорынан дебют жолдарын іздеу: кітаптағы ең жиі бастамалар.
+function openList(){if(!$('opn'))return;const found=[];let budget=900;
+ function dfs(s,line,sc,d){if(budget--<0||found.length>200)return;const b=BK.b[key(s)];if(!b)return;
+  const e=Object.entries(b).filter(x=>s.p[s.turn*9+ +x[0]-1]>0).sort((a,c)=>c[1]-a[1]).slice(0,3);
+  for(const x of e){const pit=+x[0]-1,q=Math.min(sc,x[1]),c=cl(s);mov(c,pit);
+   if(d+1>=5)found.push({line:line.concat(pit+1),sc:q});else dfs(c,line.concat(pit+1),q,d+1)}}
+ dfs(init(),[],1e9,0);
+ found.sort((a,b)=>b.sc-a.sc);
+ const seen=new Set(),list=[];
+ for(const x of found){const k=x.line.join(' ');if(x.sc<2||seen.has(k))continue;seen.add(k);list.push(x);if(list.length>=5)break}
+ OPENS=list;
+ $('opn').innerHTML=list.length?list.map((x,k)=>'<div class="mv"><span>'+(k+1)+'.</span><span>'+x.line.join(' ')+'</span><small>'+x.sc+' рет</small><button class="btn g" style="padding:4px 10px" onclick="playLine('+k+')">Ойнау</button></div>').join(''):'<div class="note">Әзірге дебют жоқ. Талдаудан «Дебют ретінде үйрету» бассаңыз немесе үйрету жүргізсеңіз, осында пайда болады.</div>'}
+function playLine(k){const x=OPENS[k];if(!x)return;FORCE=x.line.slice();setMode('play');me=+$('ec').value;g=init();hist=[];busy=false;lastF=-1;src='Дебют: '+x.line.join(' ')+'. Бот осылай бастайды.';if(me===1)bot();else show()}
+// book.json (10 агент жинаған қор) қосу
+const BKJ=$('bkj');
+if(BKJ)BKJ.onchange=e=>{const f=e.target.files[0];if(!f)return;
+ f.text().then(t=>{try{
+  const x=JSON.parse(t);
+  if(!x||!x.b)throw new Error('book.json форматы дұрыс емес');
+  let n=0;
+  for(const k in x.b){const o=BK.b[k]||(BK.b[k]={});for(const q in x.b[k]){o[q]=(o[q]||0)+(x.b[k][q]||0);n++}}
+  if(x.g)BK.g+=x.g;
+  bsv();openList();
+  $('bkm').textContent=n+' жүріс қосылды ('+Object.keys(x.b).length+' позиция).';
+ }catch(err){$('bkm').textContent='Қате: '+err.message}})};
+
+openList();

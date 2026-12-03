@@ -399,8 +399,15 @@
       if (i === 0) {
         v = -negamax(c, depth - 1, -beta, -alpha, ply + 1);
       } else {
-        v = -negamax(c, depth - 1, -alpha - 1, -alpha, ply + 1);
-        if (v > alpha && v < beta && !stopped) {
+        // Late move reduction: кейінгі тыныш жүрістер тайыз ізделеді,
+        // альфадан асса — толық тереңдікпен қайта тексеріледі.
+        let red = 0;
+        if (depth >= 3 && i >= 3 && m !== ttMove && gainOf(s, m) === 0) {
+          red = 1;
+          if (i >= 6 && depth >= 5) red = 2;
+        }
+        v = -negamax(c, depth - 1 - red, -alpha - 1, -alpha, ply + 1);
+        if (v > alpha && !stopped) {
           v = -negamax(c, depth - 1, -beta, -alpha, ply + 1);
         }
       }
@@ -454,12 +461,49 @@
     return out;
   }
 
+  // Бір тереңдіктегі түбір жүрістерін тар терезеде іздеу (aspiration).
+  // fail — терезе жеткіліксіз болды, шақырушы кеңейтіп қайта іздейді.
+  // Талдау үшін: әр түбір жүрісі толық терезеде ізделеді, сондықтан
+  // барлық баға дәл (PVS-тің «үзілген» шекаралары емес).
+  function searchRootExact(s, moves, depth) {
+    const list = [];
+    for (let k = 0; k < moves.length; k++) {
+      const c = cl(s);
+      mov(c, moves[k]);
+      const v = -negamax(c, depth - 1, -INF, INF, 1);
+      if (stopped) break;
+      list.push({ i: moves[k], v });
+    }
+    return { list, fail: false };
+  }
+
+  function searchRoot(s, moves, depth, alphaIn, betaIn) {
+    const list = [];
+    let alpha = alphaIn;
+    for (let k = 0; k < moves.length; k++) {
+      const c = cl(s);
+      mov(c, moves[k]);
+      let v;
+      if (k === 0) v = -negamax(c, depth - 1, -betaIn, -alpha, 1);
+      else {
+        v = -negamax(c, depth - 1, -alpha - 1, -alpha, 1);
+        if (v > alpha && v < betaIn && !stopped)
+          v = -negamax(c, depth - 1, -betaIn, -alpha, 1);
+      }
+      if (stopped) break;
+      list.push({ i: moves[k], v });
+      if (v > alpha) alpha = v;
+      if (v >= betaIn) return { list, fail: true };
+    }
+    return { list, fail: alpha <= alphaIn };
+  }
+
   /*
    * Уақыт шектеулі іздеу. Қайтарады: [{i, v}, ...] — ең жақсы жүріс бірінші.
    * ms — миллисекунд, maxd — ең үлкен тереңдік, onProg — әр тереңдіктен кейін
    * шақырылатын функция ({d, nodes, ms, v}).
    */
-  function think(s, ms, maxd, onProg) {
+  function think(s, ms, maxd, onProg, exact) {
     const t0 = now();
     nodes = 0;
     stopped = false;
@@ -482,29 +526,24 @@
     best.sort((a, b) => b.v - a.v);
 
     const cap = maxd || 40;
-    for (let d = 2; d <= cap; d++) {
-      const res = [];
-      let alpha = -INF;
-      for (let k = 0; k < moves.length; k++) {
-        const m = moves[k];
-        const c = cl(s);
-        mov(c, m);
-        let v;
-        if (k === 0) {
-          v = -negamax(c, d - 1, -INF, -alpha, 1);
-        } else {
-          v = -negamax(c, d - 1, -alpha - 1, -alpha, 1);
-          if (v > alpha && !stopped) v = -negamax(c, d - 1, -INF, -alpha, 1);
-        }
-        if (stopped) break;
-        res.push({ i: m, v });
-        if (v > alpha) alpha = v;
+    let prev = null;
+    let aw = 350;
+    for (let d = 2; d <= cap; ) {
+      const wide = d < 4 || prev === null || Math.abs(prev) > 350000;
+      const lo = wide ? -INF : prev - aw;
+      const hi = wide ? INF : prev + aw;
+      const r = exact ? searchRootExact(s, moves, d) : searchRoot(s, moves, d, lo, hi);
+      if (r.fail && !wide && !stopped) {
+        aw = Math.min(400000, aw * 4); // терезе тар — кеңейтіп қайталаймыз
+        continue;
       }
-      if (stopped || res.length !== moves.length) break;
-      res.sort((a, b) => b.v - a.v);
-      best = res;
+      if (stopped || r.fail || r.list.length !== moves.length) break;
+      r.list.sort((a, b) => b.v - a.v);
+      best = r.list;
       lastDepth = d;
-      moves = res.map((x) => x.i);
+      prev = best[0].v;
+      aw = 350;
+      moves = best.map((x) => x.i);
       if (onProg) {
         try {
           onProg({ d, nodes, ms: now() - t0, v: best[0].v });
@@ -512,6 +551,7 @@
       }
       if (Math.abs(best[0].v) > 350000) break; // нәтиже анық
       if (now() > deadline) break;
+      d++;
     }
 
     const out = best.map((x) => ({ i: x.i, v: x.v }));
