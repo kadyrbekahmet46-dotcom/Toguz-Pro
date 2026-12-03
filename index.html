@@ -61,6 +61,12 @@
         <div id="ppl">
           <div class="panel">
             <div class="row"><select id="ec" class="in"><option value="0">Ақ (1-ші)</option><option value="1">Қара (2-ші)</option></select><button class="btn g" id="nw">Қайта бастау</button><button class="btn g" id="lv">Деңгей: Толық күш</button><button class="btn g" id="toan">Осы партияны талдау</button></div>
+            <div class="pfStats" id="bst" style="margin-top:6px"></div>
+            <div class="pfBar" id="bstBar" hidden>
+              <div class="pfBarTop"><span>Ботқа қарсы жеңіс үлесі</span><span id="bstWr">0%</span></div>
+              <div class="bar"><div id="bstWrBar" style="width:0%"></div></div>
+            </div>
+            <div class="note" id="bstNote" style="margin-top:8px"></div>
             <details id="bk"><summary class="btn g">+ Қозғалтқышқа ойын үйрету</summary>
             <textarea id="bg" placeholder="Партияларды қойыңыз (бос жолмен бөліңіз). Қозғалтқыш осы жүрістерді дебют ретінде біледі."></textarea>
             <div class="row"><button class="btn" id="ba">Үйрету</button><span class="note" id="bm"></span></div></details>
