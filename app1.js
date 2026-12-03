@@ -24,7 +24,9 @@ function thinkDeep(s,ms,d,prog){const w=worker();
 
 let mode='play',g=init(),hist=[],busy=false,A=null,cur=0,me=0,cp='',src='',lastF=-1,learned=null,P={};
 try{P=JSON.parse(localStorage.getItem('jq_pl')||'{}')}catch(e){}
-let BK={g:0,b:{}};try{BK=JSON.parse(localStorage.getItem('jq_bk'))||BK}catch(e){}
+// Оқу қорының нұсқасы: ескі (жеңілмеген партиялар да араласқан) қор қайта жиналмайды.
+const BKV=2;let BK={g:0,b:{},v:BKV};
+try{const x=JSON.parse(localStorage.getItem('jq_bk'));if(x&&x.b&&x.v===BKV)BK=x}catch(e){}
 const bsv=()=>{try{localStorage.setItem('jq_bk',JSON.stringify(BK))}catch(e){}};
 const key=s=>s.p.join()+'|'+s.k+'|'+s.t+'|'+s.turn,esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),on=()=>mode==='on'?(OPP||'Қарсылас'):cp&&P[cp]?cp:'Қозғалтқыш';
 const sv=()=>{try{localStorage.setItem('jq_pl',JSON.stringify(P))}catch(e){}};
@@ -115,7 +117,7 @@ async function trainRun(){if(TR.run)return;
  if(lastS){g=cl(lastS);hist=lastM.slice()}TR.fast=false;showTr()}
 $('tb3').onclick=trainRun;
 $('ts3').onclick=()=>{TR.run=false;$('tm').textContent='Тоқтатылды.'};
-$('tcl').onclick=()=>{BK={g:0,b:{}};bsv();TR.done=TR.w=TR.b=TR.dr=TR.pos=0;showTr();$('tm').textContent='Оқу қоры тазаланды.'};
+$('tcl').onclick=()=>{BK={g:0,b:{},v:BKV};bsv();TR.done=TR.w=TR.b=TR.dr=TR.pos=0;showTr();$('tm').textContent='Оқу қоры тазаланды.'};
 
 function parse(t){const out=[];for(const ln of t.split(/\n/)){if(/[^\d\s.,;)xX×-]/.test(ln))continue;let tk=ln.replace(/[,;]/g,' ').trim().split(/\s+/).filter(Boolean);
  if(tk.length>=3&&/^\d+[.)]?$/.test(tk[0])&&parseInt(tk[0])===Math.floor(out.length/2)+1)tk.shift();
@@ -148,9 +150,14 @@ $('pa').onclick=()=>{const n=$('pn').value.trim().slice(0,30),sd=+$('ps').value,
  const pl=P[n]||(P[n]={g:0,b:{}});const{mv,cut}=learn(pl,gs,sd);
  sv();fillSel();$('sel').value=n;setMode('pl');$('pm').textContent=`${n}: ${gs.length} партия, ${mv} жүріс қосылды.`+(cut?` ${cut} партия ереже қатесінен ерте тоқтады.`:'')+' Енді ойнаңыз.';
  $('pn').value=$('pg').value=''};
-function learn(st,gs,sd){let mv=0,cut=0;for(const a of gs){let s=init(),e=[];st.g++;for(const m of a){if(s.over||s.p[s.turn*9+m.p-1]<=0){cut++;break}if(sd===2||s.turn===sd)e.push([key(s),m.p,s.turn]);mov(s,m.p-1)}
+function learn(st,gs,sd){let mv=0,cut=0;const book=st===BK||st===SH;
+ for(const a of gs){let s=init(),e=[];for(const m of a){if(s.over||s.p[s.turn*9+m.p-1]<=0){cut++;break}if(book||sd===2||s.turn===sd)e.push([key(s),m.p,s.turn]);mov(s,m.p-1)}
  const w=s.over?(s.k[0]>s.k[1]?0:s.k[1]>s.k[0]?1:-1):-2;
- for(const[k,p,t]of e){if((st===BK||st===SH)&&w>=0&&w!==t)continue;const o=st.b[k]||(st.b[k]={});o[p]=(o[p]||0)+((st===BK||st===SH)&&w===t?3:1);mv++}}return{mv,cut}}
+ // Оқу қорына тек жеңіспен аяқталған партияның жеңген жағының жүрістері жазылады.
+ // Ақ жеңсе — сол жүрістер ақ болып, қара жеңсе — қара болып ойналады (key ішінде кезек бар).
+ if(book&&w<0)continue;
+ st.g++;
+ for(const[k,p,t]of e){if(book&&t!==w)continue;const o=st.b[k]||(st.b[k]={});o[p]=(o[p]||0)+(book?3:1);mv++}}return{mv,cut}}
 $('ba').onclick=()=>{const gs=$('bg').value.split(/\n\s*\n/).map(parse).filter(a=>a.length);if(!gs.length){$('bm').textContent='Партия жазыңыз.';return}
  const r=learn(BK,gs,2);bsv();Promise.all(gs.map(a=>sbPush(a.map(m=>m.p).join('')))).then(rs=>{$('bm').textContent+=' Дерекқор: '+(rs.every(x=>x==='ok')?'жіберілді (мақұлдауды күтеді).':rs.find(x=>x!=='ok'))});$('bm').textContent=`${gs.length} партия, ${r.mv} жүріс үйренді.`+(r.cut?` ${r.cut} партия ереже қатесінен ерте тоқтады.`:'');$('bg').value=''};
 (function(){const s=$('tsp');if(s&&s.options){const mp={'40':'150','120':'400','300':'1000'};Array.from(s.options).forEach(o=>{if(mp[o.value])o.value=mp[o.value]});s.value='400'}})();
