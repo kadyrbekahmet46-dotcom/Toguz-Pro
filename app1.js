@@ -30,6 +30,15 @@ try{const x=JSON.parse(localStorage.getItem('jq_bk'));if(x&&x.b&&x.v===BKV)BK=x}
 const bsv=()=>{try{localStorage.setItem('jq_bk',JSON.stringify(BK))}catch(e){}};
 const key=s=>s.p.join()+'|'+s.k+'|'+s.t+'|'+s.turn,esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),on=()=>mode==='on'?(OPP||'Қарсылас'):cp&&P[cp]?cp:'Қозғалтқыш';
 const sv=()=>{try{localStorage.setItem('jq_pl',JSON.stringify(P))}catch(e){}};
+// Ботқа қарсы аяқталған партиялардың есебі: жеңіс үлесі осы браузерде сақталады.
+const BSTK='jq_bst';let BS={g:0,w:0,d:0,l:0};
+try{const x=JSON.parse(localStorage.getItem(BSTK));if(x&&typeof x.g==='number')BS={g:+x.g||0,w:+x.w||0,d:+x.d||0,l:+x.l||0}}catch(e){}
+function recB(r){BS.g++;if(r==='w')BS.w++;else if(r==='l')BS.l++;else BS.d++;try{localStorage.setItem(BSTK,JSON.stringify(BS))}catch(e){}showB()}
+function showB(){const el=$('bst');if(!el)return;const g=BS.g,wr=g?Math.round(BS.w/g*100):0,dr=g?Math.round(BS.d/g*100):0;
+ el.innerHTML='<div class="stat"><span>Партия</span><b>'+g+'</b></div>'+'<div class="stat"><span>Жеңіс</span><b>'+BS.w+'</b></div>'+'<div class="stat"><span>Тең</span><b>'+BS.d+'</b></div>'+'<div class="stat"><span>Жеңіліс</span><b>'+BS.l+'</b></div>';
+ $('bstBar').hidden=!g;$('bstWr').textContent=wr+'%';$('bstWrBar').style.width=wr+'%';
+ $('bstNote').textContent=g?'Ботқа қарсы '+g+' партия: жеңіс '+wr+'%, тең '+dr+'%, жеңіліс '+(100-wr-dr)+'%. Пайыз әр аяқталған партиядан кейін жаңарады.':"Ботпен партия аяқталғанда нәтиже осында жиналып, жеңіс үлесі өлшенеді."}
+showB();
 function fillSel(){$('sel').innerHTML=Object.keys(P).map(n=>`<option>${esc(n)}</option>`).join('')||'<option value="">Ойыншы жоқ</option>'}
 
 let LP=null;
@@ -46,7 +55,8 @@ function board(s,click){const o=me*9;
  const T=[8,7,6,5,4,3,2,1,0].map(j=>cell((o+9+j)%18,0,1)).join(''),B=[0,1,2,3,4,5,6,7,8].map(j=>cell(o+j,1,0)).join('');
  const nt=mode==='an'?'Ойыншы 2':mode==='tr'?'ЖИ 2 (қара)':on()+' ('+(me?'ақ':'қара')+')',nb=mode==='an'?'Ойыншы 1':mode==='tr'?'ЖИ 1 (ақ)':'Сіз ('+(me?'қара':'ақ')+')';
  $('bd').innerHTML=`<div class="bo"><div class="pb"><span>${esc(nt)}</span><span>қазан <b>${s.k[1-me]}</b></span></div><div class="gr">${T}</div><div class="gr" style="margin-top:6px">${B}</div><div class="pb" style="padding:8px 6px 2px"><span>${nb}</span><span>қазан <b>${s.k[me]}</b></span></div>${lmText()}</div>`}
-function show(){if(mode==='tr')return showTr();if(mode!=='an'){if(mode==='play'&&g.over&&learned!==hist){learned=hist;const w=g.k[0]>g.k[1]?0:g.k[1]>g.k[0]?1:-1;if(w>=0&&hist.length){learn(BK,[hist.map(p=>({p}))],w);bsv();sbPush(hist.join(''));src=(src?src+' ':'')+'Партия кітапханаға қосылды.'}}board(g,!busy&&!g.over&&g.turn===me);
+function show(){if(mode==='tr')return showTr();if(mode!=='an'){if(mode==='play'&&g.over&&learned!==hist){learned=hist;const w=g.k[0]>g.k[1]?0:g.k[1]>g.k[0]?1:-1;if(w>=0&&hist.length){learn(BK,[hist.map(p=>({p}))],w);bsv();sbPush(hist.join(''));src=(src?src+' ':'')+'Партия кітапханаға қосылды.'}
+  if(hist.length)recB(g.k[me]>81?'w':g.k[1-me]>81?'l':'d')}board(g,!busy&&!g.over&&g.turn===me);
   $('stt').textContent=g.over?(g.k[me]>81?'Жеңдіңіз! ':g.k[1-me]>81?on()+' жеңді. ':'Тең ойын. ')+`Есеп ${g.k[me]}:${g.k[1-me]}`:busy?on()+' ойланып жатыр…':g.turn===me?'Жүріс сіздікі. Отауды таңдаңыз.':on()+' жүрісін күтіңіз…';
   if(mode==='on'&&seat<0)$('stt').textContent='Көрермен режимі: тек қарап отырсыз.';
   $('inf').innerHTML=mode==='on'?`<div class="note">${esc(onMsg)}</div>`:src?`<div class="note">${src}</div>`:'';$('res').innerHTML=''}
