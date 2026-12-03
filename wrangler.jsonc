@@ -1,0 +1,13 @@
+{
+  // Жергілікті workerd тексерісі үшін (npm run build-тан кейін).
+  // Freebuff Sites-те байланыстырғыштарды платформа өзі береді.
+  "name": "togyzkumalak",
+  "main": "dist/study/index.js",
+  "compatibility_date": "2026-09-29",
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "dist/client",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  }
+}

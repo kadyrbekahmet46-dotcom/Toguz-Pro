@@ -1,0 +1,12 @@
+{
+  "name": "togyzkumalak",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Тоғызқұмалақ онлайн платформасы — статикалық сайт + Cloudflare Worker",
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "build": "node scripts/build-static.mjs",
+    "test": "node tests/bench.cjs 10 100"
+  }
+}
