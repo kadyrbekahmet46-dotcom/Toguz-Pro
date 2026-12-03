@@ -27,24 +27,53 @@ function startPoll(){if(!pollT)pollT=setInterval(ptick,1500)}
 async function ptick(){if(pBusy||mode!=='on'||!AU)return;pBusy=true;try{if(MID)await syncMatch();else{await listOpen();if(TID&&++tk%4===0)await listStand()}}catch(e){}pBusy=false}
 async function lobbyUI(){const lg=!!AU;$('au').hidden=lg;$('lb').hidden=!lg;
  if(!lg){stopPoll();showBoard(false);return}
- await loadPr();$('me1').textContent=PR?`${PR.nick} · Эло ${PR.elo} · ${PR.games} ойын (${PR.wins}Ж ${PR.draws}Т ${PR.losses}Л)`:'Профиль табылмады (SQL орындалды ма?)';if(PR)$('nk').value=PR.nick;
+ await loadPr();meBlock();if(PR)$('nk').value=PR.nick;
  $('tv').hidden=!(TID&&!MID);
  if(MID){$('lob').hidden=true;$('gm').hidden=false;showBoard(true);show()}
  else if(TID){$('lob').hidden=true;$('gm').hidden=true;showBoard(false);tourUI()}
  else{$('lob').hidden=false;$('gm').hidden=true;showBoard(false);listOpen().catch(()=>{});listTop().catch(()=>{});listTour().catch(()=>{});$('adm').hidden=!(PR&&PR.is_admin)}
  startPoll()}
-async function listOpen(){const a=await api('/rest/v1/matches?status=eq.open&'+(TID?'tid=eq.'+TID:'tid=is.null')+'&created_at=gte.'+encodeURIComponent(new Date(Date.now()-3600000).toISOString())+'&select=id,white,black&order=id.desc&limit=15');
+async function listOpen(){
+ const a=await api('/rest/v1/matches?status=eq.open&'+(TID?'tid=eq.'+TID:'tid=is.null')+'&created_at=gte.'+encodeURIComponent(new Date(Date.now()-3600000).toISOString())+'&select=id,white,black&order=id.desc&limit=15');
  const mp=await api('/rest/v1/matches?status=eq.playing&or=(white.eq.'+AU.uid+',black.eq.'+AU.uid+')&select=id');
  const ids=[...new Set(a.map(m=>m.white||m.black))],pf={};
  if(ids.length){(await api('/rest/v1/profiles?id=in.('+ids.join(',')+')&select=id,nick,elo')).forEach(x=>pf[x.id]=x)}
  const box=$(TID?'ol2':'ol');box.innerHTML='';
- for(const m of mp){const d=document.createElement('div');d.className='mv';d.innerHTML='<span>#'+m.id+'</span><span>Жалғасып жатқан ойын</span>';const b=document.createElement('button');b.className='btn g';b.textContent='Жалғастыру';b.onclick=()=>openMatch(m.id);d.append(b);box.append(d)}
- if(!a.length&&!mp.length)box.innerHTML='<div class="note">Ашық ойын жоқ. Өзіңіз құрыңыз.</div>';
- for(const m of a){const o=m.white||m.black,mine=o===AU.uid,q=pf[o]||{nick:'?',elo:'?'},d=document.createElement('div');d.className='mv';
-  d.innerHTML='<span>#'+m.id+'</span><span></span><span>'+(m.white?'ақ':'қара')+'</span>';d.children[1].textContent=q.nick+' ('+q.elo+')';
-  const b=document.createElement('button');b.className='btn g';b.textContent=mine?'Менің ойыным':'Қосылу';b.onclick=()=>mine?openMatch(m.id):joinM(m.id);d.append(b);box.append(d)}}
-async function listTop(){const a=await api('/rest/v1/profiles?select=nick,elo,games&order=elo.desc&limit=10');const box=$('tp');box.innerHTML='';
- a.forEach((p,i)=>{const d=document.createElement('div');d.className='mv';d.innerHTML='<span>'+(i+1)+'</span><span></span><small></small>';d.children[1].textContent=p.nick;d.children[2].textContent=p.elo;box.append(d)})}
+ for(const m of mp){
+  const d=document.createElement('div');d.className='lbRow';
+  const av=document.createElement('span');av.className='lbAv';av.textContent='\u25B6';
+  const info=document.createElement('div');info.className='lbInfo';
+  const t1=document.createElement('b');t1.textContent='\u041E\u0439\u044B\u043D #'+m.id;
+  const t2=document.createElement('span');t2.textContent='\u0416\u0430\u043B\u0493\u0430\u0441\u044B\u043F \u0436\u0430\u0442\u049B\u0430\u043D \u043F\u0430\u0440\u0442\u0438\u044F';
+  info.append(t1,t2);
+  const b=document.createElement('button');b.className='btn g sm';b.textContent='\u0416\u0430\u043B\u0493\u0430\u0441\u0442\u044B\u0440\u0443';b.onclick=()=>openMatch(m.id);
+  d.append(av,info,b);box.append(d)}
+ if(!a.length&&!mp.length)box.innerHTML='<div class="empty">\u0410\u0448\u044B\u049B \u043E\u0439\u044B\u043D \u0436\u043E\u049B.<span>\u0416\u043E\u0493\u0430\u0440\u044B\u0434\u0430\u0493\u044B \u0431\u0430\u0442\u044B\u0440\u043C\u0430\u043C\u0435\u043D \u04E9\u0437\u0456\u04A3\u0456\u0437 \u049B\u04B1\u0440\u044B\u04A3\u044B\u0437.</span></div>';
+ for(const m of a){
+  const o=m.white||m.black,mine=o===AU.uid,q=pf[o]||{nick:'?',elo:'?'};
+  const d=document.createElement('div');d.className='lbRow';
+  const av=document.createElement('span');av.className='lbAv';av.textContent=String(q.nick||'?').slice(0,1).toUpperCase();
+  const info=document.createElement('div');info.className='lbInfo';
+  const t1=document.createElement('b');t1.textContent=q.nick;
+  const t2=document.createElement('span');t2.textContent='\u042D\u043B\u043E '+q.elo+' \u00B7 '+(m.white?'\u0430\u049B':'\u049B\u0430\u0440\u0430')+' \u0442\u04AF\u0441 \u00B7 #'+m.id;
+  info.append(t1,t2);
+  const b=document.createElement('button');b.className='btn g sm';b.textContent=mine?'\u041C\u0435\u043D\u0456\u04A3 \u043E\u0439\u044B\u043D\u044B\u043C':'\u049A\u043E\u0441\u044B\u043B\u0443';b.onclick=()=>mine?openMatch(m.id):joinM(m.id);
+  d.append(av,info,b);box.append(d)}
+}
+async function listTop(){
+ const a=await api('/rest/v1/profiles?select=nick,elo,games&order=elo.desc&limit=10');const box=$('tp');box.innerHTML='';
+ if(!a.length){box.innerHTML='<div class="empty">\u0420\u0435\u0439\u0442\u0438\u043D\u0433 \u04D9\u0437\u0456\u0440\u0433\u0435 \u0431\u043E\u0441.</div>';return}
+ a.forEach((p,i)=>{
+  const d=document.createElement('div');d.className='lbRow';
+  const r=document.createElement('span');r.className='lbRank'+(i<3?' t':'');r.textContent=i+1;
+  const av=document.createElement('span');av.className='lbAv';av.textContent=String(p.nick||'?').slice(0,1).toUpperCase();
+  const info=document.createElement('div');info.className='lbInfo';
+  const b=document.createElement('b');b.textContent=p.nick;
+  const sp=document.createElement('span');sp.textContent=p.games+' \u043E\u0439\u044B\u043D';
+  info.append(b,sp);
+  const e=document.createElement('span');e.className='lbElo';e.textContent=p.elo;
+  d.append(r,av,info,e);box.append(d)})
+}
 async function joinM(id){try{await rpc('join_match',{mid:id});openMatch(id)}catch(e){$('lm').textContent='Қосыла алмады: '+e.message}}
 document.querySelectorAll('[data-cm]').forEach(b=>b.onclick=async()=>{try{openMatch(await rpc('create_match',{side:b.dataset.cm}))}catch(e){$('lm').textContent='Қате: '+e.message}});
 async function openMatch(id){MID=id;LSIG='';MST='';REP=0;FIN=0;OPP='';seat=-1;g=init();hist=[];lastF=-1;onMsg='';$('lm').textContent='';await lobbyUI();syncMatch().catch(()=>{})}
@@ -57,7 +86,7 @@ async function syncMatch(){const a=await api('/rest/v1/matches?id=eq.'+MID+'&sel
  MST=m.status;const col=seat<0?'көрермен':seat?'қара':'ақ';
  if(m.status==='open')onMsg=`Ойын #${m.id}: қарсылас күтілуде (сіз ${col} түстесіз).`;
  else if(m.status==='playing')onMsg=`Ойын #${m.id}: сіз ${col} түспен ойнайсыз. Қарсылас: ${OPP||'?'}.`;
- else if(m.status==='finished'){onMsg=`Ойын аяқталды: ${m.result==='d'?'тең':m.result==='w'?'ақ жеңді':'қара жеңді'}. Эло жаңартылды.`;if(FIN!==MID){FIN=MID;loadPr().then(()=>{if(PR)$('me1').textContent=`${PR.nick} · Эло ${PR.elo} · ${PR.games} ойын`})}}
+ else if(m.status==='finished'){onMsg=`Ойын аяқталды: ${m.result==='d'?'тең':m.result==='w'?'ақ жеңді':'қара жеңді'}. Эло жаңартылды.`;if(FIN!==MID){FIN=MID;loadPr().then(meBlock)}}
  else onMsg='Нәтиже келіспеді: ойын даулы, эло өзгермейді.';
  if(g.over&&m.status==='playing'&&!REP&&seat>=0){REP=1;rpc('report_result',{mid:MID,res:g.k[0]>g.k[1]?'w':g.k[1]>g.k[0]?'b':'d'}).catch(()=>{REP=0})}
  const ctv=seat>=0&&MST==='playing'&&g.turn!==me&&(Date.now()-Date.parse(LMA))>180000;$('ct').hidden=!ctv;
@@ -69,16 +98,39 @@ $('bk2').onclick=()=>{LSIG='';MID=0;MST='';seat=-1;g=init();hist=[];lastF=-1;onM
 $('nks').onclick=async()=>{try{await rpc('set_nick',{n:$('nk').value});$('lm').textContent='Ат сақталды.';await lobbyUI()}catch(e){$('lm').textContent='Қате: '+(/unique|duplicate/i.test(e.message)?'бұл ат бос емес':e.message)}};
 const tst=x=>{const n=Date.now(),s=Date.parse(x.starts_at),e=Date.parse(x.ends_at);return n<s?'күтуде':n<e?'жүріп жатыр':'аяқталды'};
 const tfmt=x=>new Date(x.starts_at).toLocaleString('kk-KZ',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' — '+new Date(x.ends_at).toLocaleTimeString('kk-KZ',{hour:'2-digit',minute:'2-digit'});
-async function listTour(){const a=await api('/rest/v1/tournaments?select=*&order=starts_at.desc&limit=10'),box=$('tl');box.innerHTML='';
- if(!a.length){box.innerHTML='<div class="note">Турнир жоқ.</div>';return}
- for(const x of a){const d=document.createElement('div');d.className='mv';d.innerHTML='<span>#'+x.id+'</span><span></span><small style="min-width:80px"></small>';d.children[1].textContent=x.name;d.children[2].textContent=tst(x);
-  const b=document.createElement('button');b.className='btn g';b.textContent='Ашу';b.onclick=()=>{TID=x.id;TD=x;lobbyUI()};d.append(b);box.append(d)}}
+async function listTour(){
+ const a=await api('/rest/v1/tournaments?select=*&order=starts_at.desc&limit=10'),box=$('tl');box.innerHTML='';
+ if(!a.length){box.innerHTML='<div class="empty">\u0422\u0443\u0440\u043D\u0438\u0440 \u0436\u043E\u049B.<span>\u04D8\u043A\u0456\u043C\u0448\u0456 \u0436\u0430\u04A3\u0430 \u0442\u0443\u0440\u043D\u0438\u0440 \u049B\u04B1\u0440\u0430 \u0430\u043B\u0430\u0434\u044B.</span></div>';return}
+ for(const x of a){
+  const st=tst(x),d=document.createElement('div');d.className='tourCard';
+  const top=document.createElement('div');top.className='tcTop';
+  const nm=document.createElement('b');nm.textContent=x.name;
+  const pill=document.createElement('span');pill.className='pill '+(st==='\u043A\u04AF\u0442\u0443\u0434\u0435'?'wait':st==='\u0436\u04AF\u0440\u0456\u043F \u0436\u0430\u0442\u044B\u0440'?'live':'end');pill.textContent=st;
+  top.append(nm,pill);
+  const meta=document.createElement('div');meta.className='tcMeta';meta.textContent='#'+x.id+' \u00B7 '+tfmt(x);
+  const row=document.createElement('div');row.className='row';row.style.margin='10px 0 0';
+  const b=document.createElement('button');b.className='btn g sm';b.textContent='\u0410\u0448\u0443';b.onclick=()=>{TID=x.id;TD=x;lobbyUI()};
+  row.append(b);
+  d.append(top,meta,row);box.append(d)
+ }
+}
 function tourUI(){$('tt').textContent=TD.name;$('tu').textContent=tfmt(TD)+' · '+tst(TD);listOpen().catch(()=>{});listStand().catch(()=>{})}
-async function listStand(){const a=await rpc('tournament_standings',{t:TID}),box=$('ts2');box.innerHTML='';
- const joined=!!(PR&&a.some(r=>r.nick===PR.nick)),act=tst(TD)==='жүріп жатыр';
- $('tj').hidden=joined||tst(TD)==='аяқталды';document.querySelectorAll('[data-tm]').forEach(b=>b.hidden=!(joined&&act));
- if(!a.length)box.innerHTML='<div class="note">Қатысушы жоқ.</div>';
- a.forEach((r,i)=>{const d=document.createElement('div');d.className='mv';d.innerHTML='<span>'+(i+1)+'</span><span></span><small></small><small></small>';d.children[1].textContent=r.nick+' ('+r.elo+')';d.children[2].textContent=r.games+' ойын';d.children[3].textContent=r.points+' ұп.';box.append(d)})}
+async function listStand(){
+ const a=await rpc('tournament_standings',{t:TID}),box=$('ts2');box.innerHTML='';
+ const joined=!!(PR&&a.some(r=>r.nick===PR.nick)),act=tst(TD)==='\u0436\u04AF\u0440\u0456\u043F \u0436\u0430\u0442\u044B\u0440';
+ $('tj').hidden=joined||tst(TD)==='\u0430\u044F\u049B\u0442\u0430\u043B\u0434\u044B';document.querySelectorAll('[data-tm]').forEach(b=>b.hidden=!(joined&&act));
+ if(!a.length){box.innerHTML='<div class="empty">\u049A\u0430\u0442\u044B\u0441\u0443\u0448\u044B \u0436\u043E\u049B.</div>';return}
+ a.forEach((r,i)=>{
+  const d=document.createElement('div');d.className='lbRow';
+  const rk=document.createElement('span');rk.className='lbRank'+(i<3?' t':'');rk.textContent=i+1;
+  const av=document.createElement('span');av.className='lbAv';av.textContent=String(r.nick||'?').slice(0,1).toUpperCase();
+  const info=document.createElement('div');info.className='lbInfo';
+  const b=document.createElement('b');b.textContent=r.nick;
+  const sp=document.createElement('span');sp.textContent='\u042D\u043B\u043E '+r.elo+' \u00B7 '+r.games+' \u043E\u0439\u044B\u043D';
+  info.append(b,sp);
+  const pt=document.createElement('span');pt.className='lbElo';pt.textContent=r.points+' \u04B1\u043F.';
+  d.append(rk,av,info,pt);box.append(d)})
+}
 $('tb').onclick=()=>{TID=0;TD=null;lobbyUI()};
 $('tj').onclick=async()=>{try{await rpc('join_tournament',{t:TID});$('lm').textContent=''}catch(e){$('lm').textContent='Қате: '+e.message}listStand().catch(()=>{})};
 document.querySelectorAll('[data-tm]').forEach(b=>b.onclick=async()=>{try{openMatch(await rpc('create_match',{side:b.dataset.tm,t:TID}))}catch(e){$('lm').textContent='Қате: '+e.message}});
@@ -90,8 +142,74 @@ const sbh=()=>({apikey:SB.k,...(SB.k.startsWith('eyJ')?{Authorization:'Bearer '+
 async function sbPush(h){if(!SB.u||!h)return 'config';try{const r=await fetch(SB.u+'/rest/v1/games',{method:'POST',headers:{...sbh(),Prefer:'return=minimal'},body:JSON.stringify({moves:h})});return r.ok?'ok':r.status+' '+(await r.text()).slice(0,140)}catch(e){return 'network: '+e.message}}
 async function sbPull(){if(!SB.u)return;try{const r=await fetch(SB.u+'/rest/v1/games?select=moves&approved=eq.true&order=id.asc&limit=2000',{headers:sbh()}),a=await r.json();if(!Array.isArray(a))return;SH={g:0,b:{}};learn(SH,a.map(x=>[...x.moves].map(p=>({p:+p}))),2);OPEN=a.slice(0,50).filter(x=>x.moves&&(x.moves[0]==='4'||x.moves[0]==='7')).map(x=>[...x.moves].slice(0,12).map(Number)).filter(l=>l.length>1)}catch(e){}}
 sbPull();
-function go(m){$('home').hidden=true;$('app').hidden=false;setMode(m)}
+function go(m){$('home').hidden=true;$('prof').hidden=true;$('app').hidden=false;setMode(m)}
 $('pl0').onclick=()=>go('play');document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
-document.querySelector('h1').onclick=()=>{$('home').hidden=false;$('app').hidden=true};
+document.querySelector('h1').onclick=()=>{$('home').hidden=false;$('app').hidden=true;$('prof').hidden=true};
+document.querySelectorAll('[data-home]').forEach(b=>b.onclick=()=>{$('home').hidden=false;$('app').hidden=true;$('prof').hidden=true});
 if(AU)loadPr().then(()=>{if(PR)$('hu').textContent='Сіз кірдіңіз: '+PR.nick+' · Эло '+PR.elo}).catch(()=>{});
 fillSel();setMode('play');
+
+
+/* ---------------- профиль және партия тарихы ---------------- */
+let HIST=[],HF='all';
+function meBlock(){const el=$('me1');if(!PR){el.textContent='Профиль табылмады';return}
+ el.innerHTML='<span class="whoName"></span><span class="whoMeta"></span>';
+ el.firstChild.textContent=PR.nick;
+ el.lastChild.textContent='Эло '+PR.elo+' · '+PR.games+' ойын · '+PR.wins+'Ж '+PR.draws+'Т '+PR.losses+'Л'}
+function pfGo(){document.querySelectorAll('[data-hf]').forEach(b=>b.classList.toggle('on',b.dataset.hf===HF))}
+document.querySelectorAll('[data-hf]').forEach(b=>b.onclick=()=>{HF=b.dataset.hf;pfGo();drawHist()});
+document.querySelectorAll('[data-prof]').forEach(b=>b.onclick=showProfile);
+$('pfOut').onclick=()=>{$('lo').onclick();showProfile()};
+async function showProfile(){stopPoll();
+ $('home').hidden=true;$('app').hidden=true;$('prof').hidden=false;window.scrollTo(0,0);
+ const av=$('pfAv'),nm=$('pfName'),sub=$('pfSub'),st=$('pfStats'),bar=$('pfBar');
+ $('pfNote').textContent='';HIST=[];HF='all';pfGo();
+ if(!AU){av.textContent='?';nm.textContent='Қонақ';sub.textContent='Профиль мен партия тарихын көру үшін аккаунтқа кіріңіз.';
+  st.innerHTML='';bar.hidden=true;$('pfOut').hidden=true;
+  $('pfHist').innerHTML='<div class="empty">Аккаунтқа кіріңіз.<span>Онлайн бөлімінде кіру немесе тіркелу батырмалары бар.</span></div>';return}
+ nm.textContent='Жүктелуде…';sub.textContent='';st.innerHTML='';bar.hidden=true;$('pfOut').hidden=false;
+ await loadPr();
+ if(!PR){av.textContent='?';nm.textContent='Профиль табылмады';sub.textContent='Аккаунт деректері жүктелмеді. Онлайн бөлімінде қайта көріңіз.';
+  $('pfHist').innerHTML='<div class="empty">Тарих жүктелмеді.</div>';return}
+ const g=+(PR.games||0),w=+(PR.wins||0),dr=+(PR.draws||0),ls=+(PR.losses||0);
+ av.textContent=String(PR.nick||'?').slice(0,1).toUpperCase();nm.textContent=PR.nick;
+ sub.textContent='Эло '+PR.elo+' · '+g+' ойын';
+ st.innerHTML='<div class="stat"><span>Ойындар</span><b>'+g+'</b></div>'+
+  '<div class="stat"><span>Жеңістер</span><b>'+w+'</b></div>'+
+  '<div class="stat"><span>Тең</span><b>'+dr+'</b></div>'+
+  '<div class="stat"><span>Жеңілістер</span><b>'+ls+'</b></div>';
+ const wr=g?Math.round(w/g*100):0;bar.hidden=false;$('pfWr').textContent=wr+'%';$('pfWrBar').style.width=wr+'%';
+ $('pfHist').innerHTML='<div class="empty">Тарих жүктелуде…</div>';
+ try{await loadHistory()}catch(e){$('pfHist').innerHTML='<div class="empty">Тарихты жүктеу мүмкін болмады.<span></span></div>';
+  $('pfHist').querySelector('span').textContent=String(e.message||e)}}
+async function loadHistory(){
+ const a=await api('/rest/v1/matches?status=eq.finished&or=(white.eq.'+AU.uid+',black.eq.'+AU.uid+')&select=*&order=id.desc&limit=40');
+ const ids=[...new Set(a.map(m=>m.white===AU.uid?m.black:m.white).filter(Boolean))],pf={};
+ if(ids.length){(await api('/rest/v1/profiles?id=in.('+ids.join(',')+')&select=id,nick,elo')).forEach(x=>pf[x.id]=x)}
+ HIST=a.map(m=>{const white=m.white===AU.uid,opp=white?m.black:m.white,o=pf[opp]||{};
+  const res=m.result==='d'?'d':m.result===undefined||m.result===null?'d':((m.result==='w')===white?'w':'l');
+  return{id:m.id,opp:o.nick||'?',oe:o.elo,moves:m.moves||'',res,side:white?'ақ':'қара',at:m.last_move_at||m.created_at}});
+ $('pfNote').textContent=HIST.length?'Соңғы 40 аяқталған онлайн партия. «Талдау» батырмасы жазбаны талдау бөліміне жібереді.':'';
+ drawHist()}
+function fmtWhen(v){if(!v)return'';const d=new Date(v);if(isNaN(d))return'';
+ return d.toLocaleDateString('kk-KZ',{day:'numeric',month:'short'})+' '+d.toLocaleTimeString('kk-KZ',{hour:'2-digit',minute:'2-digit'})}
+function drawHist(){const box=$('pfHist');box.innerHTML='';
+ if(!AU){return}
+ if(!HIST.length){box.innerHTML='<div class="empty">Әзірге аяқталған онлайн партия жоқ.<span>Онлайн бөлімінде ойнап көріңіз.</span></div>';return}
+ const list=HIST.filter(x=>HF==='all'||x.res===HF);
+ if(!list.length){box.innerHTML='<div class="empty">Бұл сүзгіге сай партия табылмады.</div>';return}
+ for(const x of list){
+  const d=document.createElement('div');d.className='hRow';
+  const tag=document.createElement('span');tag.className='res '+x.res;
+  tag.textContent=x.res==='w'?'Жеңіс':x.res==='l'?'Жеңіліс':'Тең';
+  const info=document.createElement('div');info.className='hInfo';
+  const b=document.createElement('b');b.textContent=x.opp+(x.oe?' ('+x.oe+')':'');
+  const sp=document.createElement('span');
+  sp.textContent='#'+x.id+' · '+x.side+' түс · '+x.moves.length+' жүріс'+(x.at?' · '+fmtWhen(x.at):'');
+  info.append(b,sp);
+  const btn=document.createElement('button');btn.className='btn g sm';btn.textContent='Талдау';
+  btn.disabled=!x.moves;btn.onclick=()=>openAnalysis(x.moves);
+  d.append(tag,info,btn);box.append(d)}}
+function openAnalysis(mv){if(!mv)return;
+ $('prof').hidden=true;$('home').hidden=true;$('app').hidden=false;
+ $('rec').value=[...mv].join(' ');setMode('an');run()}
