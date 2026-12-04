@@ -338,6 +338,35 @@ function igLearn(mv){const s=init(),seq=[];let cut=0;
  for(const x of seq){if(x.t!==w)continue;if(!goodMove(x.pos,x.p-1))continue;
   const o=BK.b[x.k]||(BK.b[x.k]={});o[x.p]=(o[x.p]||0)+3;n++}
  BK.g++;return{mv:n,cut}}
+/* Суреттерді OCR-ға дайындау: HEIC/HEIF-ті JPEG-ке айналдырып,
+   өте үлкен фотоларды кішірейтеміз және EXIF бұрылысын түзетеміз.
+   Сол себепті «File could not be read» қатесі шықпайды. */
+function igHeicLib(){return new Promise((res,rej)=>{
+ if(window.heic2any)return res(window.heic2any);
+ const s=document.createElement('script');
+ s.src='https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+ s.onload=()=>window.heic2any?res(window.heic2any):rej(new Error('HEIC кітапханасы жүктелмеді'));
+ s.onerror=()=>rej(new Error('HEIC кітапханасын жүктеу мүмкін болмады'));
+ document.head.appendChild(s)})}
+async function igToPng(file){
+ const max=2600;let src=file;
+ const heic=/heic|heif/i.test(file.type||'')||/\.(heic|heif)$/i.test(file.name||'');
+ if(heic){try{const H=await igHeicLib();const out=await H({blob:file,toType:'image/jpeg',quality:.92});src=Array.isArray(out)?out[0]:out}catch(e){}}
+ let bm=null;
+ try{bm=await createImageBitmap(src,{imageOrientation:'from-image'})}catch(e){}
+ if(!bm){bm=await new Promise((res,rej)=>{const im=new Image(),u=URL.createObjectURL(src);
+  im.onload=()=>{URL.revokeObjectURL(u);res(im)};
+  im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('сурет ашылмады (формат қолдауылмайды)'))};
+  im.src=u})}
+ const w=bm.width||bm.naturalWidth,h=bm.height||bm.naturalHeight;
+ if(!w||!h)throw new Error('сурет өлшемі белгісіз');
+ const k=Math.min(1,max/Math.max(w,h)),cw=Math.max(1,Math.round(w*k)),ch=Math.max(1,Math.round(h*k));
+ const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
+ const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cw,ch);cx.drawImage(bm,0,0,cw,ch);
+ if(bm.close)try{bm.close()}catch(e){}
+ const b=await new Promise(res=>cv.toBlob(res,'image/png'));
+ if(!b)throw new Error('сурет өңделмеді');
+ return b}
 function igScript(){return new Promise((res,rej)=>{
  if(window.Tesseract)return res(window.Tesseract);
  const s=document.createElement('script');
@@ -353,7 +382,7 @@ if(IGM){
   const files=Array.from(IGM.files||[]).slice(0,50);
   if(!files.length){$('igst').textContent='Алдымен галереядан сурет таңдаңыз (50 суретке дейін).';return}
   IGRun=true;$('igb').disabled=true;
-  let read=0,games=0,mv=0,skip=0,err='';
+  let read=0,games=0,mv=0,skip=0,err='',fail=0,badf=[];
   const set=(i,t)=>{$('igbar').style.width=(files.length?i/files.length*100:0)+'%';$('igst').textContent=t};
   set(0,'OCR кітапханасы жүктелуде…');
   try{
@@ -363,13 +392,17 @@ if(IGM){
    for(let i=0;i<files.length&&IGRun;i++){
     set(i,'Оқылуда: '+(i+1)+'/'+files.length+' — '+files[i].name);
     try{
-     const r=await w.recognize(files[i]);read++;
+     set(i,'Дайындалуда: '+(i+1)+'/'+files.length+' — '+files[i].name);
+     const blob=await igToPng(files[i]);
+     const r=await w.recognize(blob);read++;
      const gs=igGames((r&&r.data&&r.data.text)||'');
      for(const gm of gs){games++;const rr=igLearn(gm);mv+=rr.mv;if(!rr.mv)skip++}
-    }catch(e){err=String(e.message||e)}
-    set(i+1,'Оқылды: '+read+' сурет · '+games+' партия · қорға '+mv+' жүріс қосылды')}
+    }catch(e){fail++;if(badf.length<3)badf.push(files[i].name+': '+String(e.message||e))}
+    set(i+1,'Оқылды: '+read+' сурет · '+games+' партия · қорға '+mv+' жүріс қосылды'+(fail?' · ашылмаған: '+fail:''))}
    try{await w.terminate()}catch(e){}
   }catch(e){err=String(e.message||e)}
   IGRun=false;$('igb').disabled=false;bsv();openList();
-  $('igst').textContent=(err?'Қате: '+err+' · ':'')+'Дайын: '+read+'/'+files.length+' сурет, '+games+' партия табылды, '+mv+' жүріс үйренді.'+(skip?' ('+skip+' партия толық емес немесе жеңіспен аяқталмаған.)':'')};
+  $('igst').textContent=(err?'Қате: '+err+' · ':'')+'Дайын: '+read+'/'+files.length+' сурет, '+games+' партия табылды, '+mv+' жүріс үйренді.'
+   +(skip?' ('+skip+' партия ережеге сай емес негізде қабылданбады.)':'')
+   +(fail?' Ашылмаған сурет: '+fail+' ('+badf.join('; ')+')':'');}
 }
