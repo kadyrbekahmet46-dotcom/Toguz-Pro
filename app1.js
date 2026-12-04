@@ -284,16 +284,60 @@ function igMoves(block){const out=[];
    if(t.length<=3)out.push(+t[0]);
    else for(let i=0;i<t.length;i+=2){const c=t[i];if(c>='1'&&c<='9')out.push(+c)}}}
  return out}
-function igGames(text){const out=[];let cur=[];
- const push=()=>{if(cur.length>=4)out.push(cur.slice(0,400));cur=[]};
+/* Жазба кесте түрінде де келуі мүмкін: бір жолда бірнеше баған —
+   «1. 76 98  21. 89 91  41.». Сондықтан әр «N.» тобын өз нөміріне жинап,
+   партияны нөмір ретімен (1,2,3…) құрамыз. Бұл бағандарды дұрыс ретке салады. */
+/* Нүктесіз кесте жолы: әр топ — «нөмір, жүріс, жүріс». Нөмірлер өсуі керек. */
+function igNoDot(line){const ts=line.trim().split(/\s+/);
+ if(ts.length<4)return null;
+ const out={};let i=0,prev=0;
+ while(i<ts.length){
+  const n=+ts[i];
+  if(!/^\d{1,3}$/.test(ts[i])||!n||n>200||(prev&&n<=prev))return null;
+  prev=n;
+  const mv=[];
+  for(let k=1;k<=2&&i+k<ts.length;k++){const t=ts[i+k];if(!/^[1-9][1-9]?[xX]?$/.test(t))break;mv.push(+t[0])}
+  if(!mv.length){if(i===ts.length-1)break;return null}
+  out[n]=(out[n]||[]).concat(mv);i+=1+mv.length
+ }
+ return out}
+function igGames(text){const out=[];let map={};
+ const flush=()=>{const ks=Object.keys(map).map(Number).sort((a,b)=>a-b);let seq=[];
+  for(const k of ks)seq=seq.concat(map[k]);
+  if(seq.length>=4)out.push(seq.slice(0,400));map={}};
  for(const line of igClean(text).split(/\r?\n/)){
-  if(!line.trim()){push();continue}
-  if(/Партия|Game|№/i.test(line)){push();continue}
-  if(/^\s*1\s*[.)]/.test(line)&&cur.length>=4)push();
-  cur=cur.concat(igMoves(line.replace(/^\s*\d+\s*[.)]\s*/,'')));
-  if(cur.length>=400)push()}
- push();return out}
+  if(!line.trim())continue;
+  if(/Партия|Game|№/i.test(line)){flush();continue}
+  const ms=[...line.matchAll(/(\d{1,3})\s*[.)]\s*/g)];
+  if(!ms.length){
+   // OCR нүктені жоғалтса: «1 76 98 21 89 91» — топтап оқимыз.
+   const nd=igNoDot(line);
+   if(nd){for(const k in nd){const no=+k;if(no===1&&map[1])flush();map[no]=(map[no]||[]).concat(nd[k])}}
+   else{const mv=igMoves(line).slice(0,2),ks=Object.keys(map).map(Number);
+    if(mv.length&&ks.length){const k=Math.max(...ks);map[k]=map[k].concat(mv)}}
+   continue}
+  for(let i=0;i<ms.length;i++){
+   const no=+ms[i][1];if(no<1||no>200)continue;
+   const seg=line.slice(ms[i].index+ms[i][0].length,i+1<ms.length?ms[i+1].index:line.length);
+   const mv=igMoves(seg).slice(0,2);if(!mv.length)continue;
+   if(no===1&&map[1])flush();
+   map[no]=(map[no]||[]).concat(mv)
+  }
+ }
+ flush();return out}
 const IGM=$('igm');let IGRun=false;
+/* Суреттегі жазба толық болмауы мүмкін (кесте жалғасады). Сондықтан
+   ережеге сай ойналған жазбадан алда тұрған жақтың дұрыс жүрістерін аламыз. */
+function igLearn(mv){const s=init(),seq=[];let cut=0;
+ for(const p of mv){if(s.over||s.p[s.turn*9+p-1]<=0){cut=1;break}
+  seq.push({k:key(s),p,t:s.turn,pos:cl(s)});mov(s,p-1)}
+ if(!seq.length)return{mv:0,cut:1};
+ const w=s.k[0]>s.k[1]?0:s.k[1]>s.k[0]?1:-1;
+ if(w<0)return{mv:0,cut};
+ let n=0;
+ for(const x of seq){if(x.t!==w)continue;if(!goodMove(x.pos,x.p-1))continue;
+  const o=BK.b[x.k]||(BK.b[x.k]={});o[x.p]=(o[x.p]||0)+3;n++}
+ BK.g++;return{mv:n,cut}}
 function igScript(){return new Promise((res,rej)=>{
  if(window.Tesseract)return res(window.Tesseract);
  const s=document.createElement('script');
@@ -321,7 +365,7 @@ if(IGM){
     try{
      const r=await w.recognize(files[i]);read++;
      const gs=igGames((r&&r.data&&r.data.text)||'');
-     for(const gm of gs){games++;const rr=learn(BK,[gm.map(p=>({p}))],2,{q:1});mv+=rr.mv;if(!rr.mv)skip++}
+     for(const gm of gs){games++;const rr=igLearn(gm);mv+=rr.mv;if(!rr.mv)skip++}
     }catch(e){err=String(e.message||e)}
     set(i+1,'Оқылды: '+read+' сурет · '+games+' партия · қорға '+mv+' жүріс қосылды')}
    try{await w.terminate()}catch(e){}
