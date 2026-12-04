@@ -1,4 +1,18 @@
 let LMA='',LSIG='',lastSend=0,TID=0,TD=null,tk=0,seat=-1,MID=0,MST='',FIN=0,OPP='',onMsg='',REP=0,AU=null,PR=null,pollT=0,pBusy=false;
+
+/* Онлайн сағат: сервердегі wms/bms мен clk негізінде есептеледі.
+   Уақытты сервер play_move/claim_timeout ішінде тексереді, клиент тек көрсетеді. */
+let OC=null,ocT=0;
+function ocStop(){if(ocT){clearInterval(ocT);ocT=0}OC=null;const el=$('clk');if(el)el.hidden=true}
+function ocTimes(){if(!OC)return [0,0];let w=+OC.wms||0,b=+OC.bms||0;
+ if(OC.status==='playing'&&OC.clk){const e=Math.max(0,Date.now()-Date.parse(OC.clk));if(OC.turn===0)w-=e;else b-=e}
+ return [Math.max(0,Math.round(w)),Math.max(0,Math.round(b))]}
+function ocRender(){const el=$('clk');if(!el)return;
+ if(!OC||!OC.tc){el.hidden=true;return}
+ const t=ocTimes();el.hidden=false;
+ const cell=s=>{const low=t[s]<=10000?'color:#c0392b;':'';const now=OC.status==='playing'&&OC.turn===s?'background:var(--seg,#efeff3);font-weight:600;':'';
+  return `<span style="display:inline-flex;gap:8px;align-items:center;padding:6px 10px;border:1px solid var(--bd,#dcdce2);border-radius:10px;font-variant-numeric:tabular-nums;${now}${low}"><b>${esc(s===me?'Сіз':OPP||'Қарсылас')}</b><span>${clkFmt(t[s])}</span></span>`};
+ el.innerHTML=`<div class="row" style="margin:8px 0 4px">${cell(0)}${cell(1)}</div>`}
 try{AU=JSON.parse(localStorage.getItem('tz_au'))}catch(e){}
 const ASV=()=>{try{AU?localStorage.setItem('tz_au',JSON.stringify(AU)):localStorage.removeItem('tz_au')}catch(e){}};
 function setAu(d){AU={at:d.access_token,rt:d.refresh_token,exp:Math.floor(Date.now()/1000)+(d.expires_in||3600),uid:(d.user&&d.user.id)||(AU&&AU.uid)};ASV()}
@@ -19,7 +33,7 @@ async function auth(kind){const lg=$('em').value.trim().toLowerCase(),password=$
   if(d.access_token){setAu(d);try{localStorage.setItem('tz_lg',lg)}catch(e){}if(kind==='su')await rpc('set_nick',{n:lg}).catch(()=>{});$('pw').value='';$('am').textContent='';lobbyUI()}else $('am').textContent='Кіру сәтсіз аяқталды.'}
  catch(e){const m=e.message||'';$('am').textContent=/already|registered/i.test(m)?'Бұл логин бос емес.':/invalid login|credentials/i.test(m)?'Логин немесе пароль қате.':'Қате: '+m}}
 $('li').onclick=()=>auth('li');$('su').onclick=()=>auth('su');
-$('lo').onclick=()=>{AU=null;ASV();MID=0;MST='';seat=-1;g=init();hist=[];lastF=-1;lobbyUI()};
+$('lo').onclick=()=>{AU=null;ASV();ocStop();MID=0;MST='';seat=-1;g=init();hist=[];lastF=-1;lobbyUI()};
 async function loadPr(){try{const a=await api('/rest/v1/profiles?id=eq.'+AU.uid+'&select=nick,elo,games,wins,losses,draws,is_admin');PR=a[0]||null}catch(e){PR=null}}
 function showBoard(v){['stt','bd','inf'].forEach(x=>$(x).hidden=!v)}
 function stopPoll(){clearInterval(pollT);pollT=0}
@@ -34,7 +48,7 @@ async function lobbyUI(){const lg=!!AU;$('au').hidden=lg;$('lb').hidden=!lg;
  else{$('lob').hidden=false;$('gm').hidden=true;showBoard(false);listOpen().catch(()=>{});listTop().catch(()=>{});listTour().catch(()=>{});$('adm').hidden=!(PR&&PR.is_admin)}
  startPoll()}
 async function listOpen(){
- const a=await api('/rest/v1/matches?status=eq.open&'+(TID?'tid=eq.'+TID:'tid=is.null')+'&created_at=gte.'+encodeURIComponent(new Date(Date.now()-3600000).toISOString())+'&select=id,white,black&order=id.desc&limit=15');
+ const a=await api('/rest/v1/matches?status=eq.open&'+(TID?'tid=eq.'+TID:'tid=is.null')+'&created_at=gte.'+encodeURIComponent(new Date(Date.now()-3600000).toISOString())+'&select=id,white,black,tc&order=id.desc&limit=15');
  const mp=await api('/rest/v1/matches?status=eq.playing&or=(white.eq.'+AU.uid+',black.eq.'+AU.uid+')&select=id');
  const ids=[...new Set(a.map(m=>m.white||m.black))],pf={};
  if(ids.length){(await api('/rest/v1/profiles?id=in.('+ids.join(',')+')&select=id,nick,elo')).forEach(x=>pf[x.id]=x)}
@@ -55,7 +69,7 @@ async function listOpen(){
   const av=document.createElement('span');av.className='lbAv';av.textContent=String(q.nick||'?').slice(0,1).toUpperCase();
   const info=document.createElement('div');info.className='lbInfo';
   const t1=document.createElement('b');t1.textContent=q.nick;
-  const t2=document.createElement('span');t2.textContent='\u042D\u043B\u043E '+q.elo+' \u00B7 '+(m.white?'\u0430\u049B':'\u049B\u0430\u0440\u0430')+' \u0442\u04AF\u0441 \u00B7 #'+m.id;
+  const t2=document.createElement('span');t2.textContent='\u042D\u043B\u043E '+q.elo+' \u00B7 '+(m.white?'\u0430\u049B':'\u049B\u0430\u0440\u0430')+' \u0442\u04AF\u0441'+(m.tc?' \u00B7 '+m.tc:'')+' \u00B7 #'+m.id;
   info.append(t1,t2);
   const b=document.createElement('button');b.className='btn g sm';b.textContent=mine?'\u041C\u0435\u043D\u0456\u04A3 \u043E\u0439\u044B\u043D\u044B\u043C':'\u049A\u043E\u0441\u044B\u043B\u0443';b.onclick=()=>mine?openMatch(m.id):joinM(m.id);
   d.append(av,info,b);box.append(d)}
@@ -75,8 +89,28 @@ async function listTop(){
   d.append(r,av,info,e);box.append(d)})
 }
 async function joinM(id){try{await rpc('join_match',{mid:id});openMatch(id)}catch(e){$('lm').textContent='Қосыла алмады: '+e.message}}
-document.querySelectorAll('[data-cm]').forEach(b=>b.onclick=async()=>{try{openMatch(await rpc('create_match',{side:b.dataset.cm}))}catch(e){$('lm').textContent='Қате: '+e.message}});
-async function openMatch(id){MID=id;LSIG='';MST='';REP=0;FIN=0;OPP='';seat=-1;g=init();hist=[];lastF=-1;onMsg='';$('lm').textContent='';await lobbyUI();syncMatch().catch(()=>{})}
+
+/* Уақыт түрін таңдау: ойын құру батырмасы басылғанда ашылады. */
+const TCG=[['Бюллет',[['1+0','1 мин']]],['Блиц',[['3+0','3 мин'],['3+2','3 мин + 2 сек'],['5+0','5 мин']]],['Рапид',[['10+0','10 мин'],['10+5','10 мин + 5 сек'],['15+10','15 мин + 10 сек']]],['Классика',[['30+0','30 мин'],['30+20','30 мин + 20 сек']]],['',[['','Уақытсыз']]]];
+let TCS='5+0',TCP=null;
+function tcRender(){const box=$('tcg');if(!box)return;box.innerHTML='';
+ for(const[g,list]of TCG){
+  if(g){const h=document.createElement('div');h.className='secTitle';h.style.margin='10px 0 4px';h.textContent=g;box.append(h)}
+  const row=document.createElement('div');row.className='row';row.style.flexWrap='wrap';
+  for(const[v,lab]of list){const b=document.createElement('button');b.className='btn'+(v===TCS?'':' g');b.style.padding='6px 12px';b.textContent=lab;b.onclick=()=>{TCS=v;tcRender()};row.append(b)}
+  box.append(row)}
+ const n=document.createElement('div');n.className='note';n.style.marginTop='10px';
+ n.textContent='Таңдалды: '+(TCS?TCS.split('+')[0]+' мин'+(+TCS.split('+')[1]?' + '+TCS.split('+')[1]+' сек':''):'Уақытсыз');
+ box.append(n)}
+function tcOpen(side,tid){TCP={side,tid:tid||null};tcRender();$('tcm').style.display='flex'}
+function tcClose(){$('tcm').style.display='none';TCP=null}
+if($('tcx'))$('tcx').onclick=tcClose;
+if($('tcm'))$('tcm').onclick=e=>{if(e.target===$('tcm'))tcClose()};
+if($('tcc'))$('tcc').onclick=async()=>{if(!TCP)return;const p=TCP;tcClose();
+ try{const a={side:p.side,tc:TCS};if(p.tid)a.t=p.tid;openMatch(await rpc('create_match',a))}
+ catch(e){$('lm').textContent='Қате: '+e.message}};
+document.querySelectorAll('[data-cm]').forEach(b=>b.onclick=()=>tcOpen(b.dataset.cm));
+async function openMatch(id){MID=id;LSIG='';MST='';REP=0;FIN=0;OPP='';seat=-1;g=init();hist=[];lastF=-1;onMsg='';OC=null;$('lm').textContent='';await lobbyUI();syncMatch().catch(()=>{})}
 function rebuild(mv){let s=init();lastF=-1;LP=null;const nh=[];for(const ch of mv){const i=+ch-1;if(s.over||s.p[s.turn*9+i]<=0)break;setLM(s,i);mov(s,i);nh.push(+ch)}g=s;hist=nh}
 async function syncMatch(){const a=await api('/rest/v1/matches?id=eq.'+MID+'&select=*'),m=a[0];if(!m)return;
  const ns=m.white===AU.uid?0:m.black===AU.uid?1:-1;if(ns!==seat){seat=ns;me=seat<0?0:seat}
@@ -84,17 +118,21 @@ async function syncMatch(){const a=await api('/rest/v1/matches?id=eq.'+MID+'&sel
  if(oid&&!OPP){try{const p=await api('/rest/v1/profiles?id=eq.'+oid+'&select=nick,elo');if(p[0])OPP=p[0].nick+' ('+p[0].elo+')'}catch(e){}}
  const mv=m.moves||'',hs=hist.join('');if(mv!==hs&&!(mv.length<hs.length&&hs.startsWith(mv)&&Date.now()-lastSend<6000))rebuild(mv);LMA=m.last_move_at;
  MST=m.status;const col=seat<0?'көрермен':seat?'қара':'ақ';
- if(m.status==='open')onMsg=`Ойын #${m.id}: қарсылас күтілуде (сіз ${col} түстесіз).`;
- else if(m.status==='playing')onMsg=`Ойын #${m.id}: сіз ${col} түспен ойнайсыз. Қарсылас: ${OPP||'?'}.`;
+ if(m.status==='open')onMsg=`Ойын #${m.id}: қарсылас күтілуде (сіз ${col} түстесіз).`+(m.tc?` Уақыт: ${m.tc}.`:'');
+ else if(m.status==='playing')onMsg=`Ойын #${m.id}: сіз ${col} түспен ойнайсыз. Қарсылас: ${OPP||'?'}.`+(m.tc?` Уақыт: ${m.tc}.`:'');
  else if(m.status==='finished'){onMsg=`Ойын аяқталды: ${m.result==='d'?'тең':m.result==='w'?'ақ жеңді':'қара жеңді'}. Эло жаңартылды.`;if(FIN!==MID){FIN=MID;loadPr().then(meBlock)}}
  else onMsg='Нәтиже келіспеді: ойын даулы, эло өзгермейді.';
  if(g.over&&m.status==='playing'&&!REP&&seat>=0){REP=1;rpc('report_result',{mid:MID,res:g.k[0]>g.k[1]?'w':g.k[1]>g.k[0]?'b':'d'}).catch(()=>{REP=0})}
- const ctv=seat>=0&&MST==='playing'&&g.turn!==me&&(Date.now()-Date.parse(LMA))>180000;$('ct').hidden=!ctv;
+ OC={tc:m.tc||'',wms:m.wms,bms:m.bms,clk:m.clk,status:m.status,turn:(mv.length%2===0?0:1)};
+ if(OC.tc&&MST==='playing'){if(!ocT)ocT=setInterval(ocRender,200)}else if(ocT){clearInterval(ocT);ocT=0}
+ ocRender();
+ const clkT=!!(OC&&OC.tc)&&MST==='playing'&&ocTimes()[1-me]<=0;
+ const ctv=seat>=0&&MST==='playing'&&g.turn!==me&&(clkT||(Date.now()-Date.parse(LMA))>180000);$('ct').hidden=!ctv;
  const sig=MST+'|'+mv+'|'+onMsg+'|'+me+'|'+ctv;if(sig!==LSIG){LSIG=sig;show()}}
 function sendMv(){if(!MID)return;lastSend=Date.now();LSIG='';rpc('play_move',{mid:MID,pit:hist[hist.length-1]}).catch(()=>{lastSend=0;syncMatch().catch(()=>{})})}
 $('rs').onclick=async()=>{if(!MID||MST!=='playing')return;try{await rpc('resign',{mid:MID})}catch(e){$('lm').textContent=e.message}syncMatch().catch(()=>{})};
-$('ct').onclick=async()=>{try{await rpc('claim_timeout',{mid:MID});$('lm').textContent=''}catch(e){$('lm').textContent=/too early/.test(e.message)?'Әлі ерте: 3 минут күту керек.':e.message}syncMatch().catch(()=>{})};
-$('bk2').onclick=()=>{LSIG='';MID=0;MST='';seat=-1;g=init();hist=[];lastF=-1;onMsg='';lobbyUI()};
+$('ct').onclick=async()=>{try{await rpc('claim_timeout',{mid:MID});$('lm').textContent=''}catch(e){$('lm').textContent=/too early/.test(e.message)?'Әлі ерте: қарсыластың уақыты әлі бітпеді.':e.message}syncMatch().catch(()=>{})};
+$('bk2').onclick=()=>{ocStop();LSIG='';MID=0;MST='';seat=-1;g=init();hist=[];lastF=-1;onMsg='';lobbyUI()};
 $('nks').onclick=async()=>{try{await rpc('set_nick',{n:$('nk').value});$('lm').textContent='Ат сақталды.';await lobbyUI()}catch(e){$('lm').textContent='Қате: '+(/unique|duplicate/i.test(e.message)?'бұл ат бос емес':e.message)}};
 const tst=x=>{const n=Date.now(),s=Date.parse(x.starts_at),e=Date.parse(x.ends_at);return n<s?'күтуде':n<e?'жүріп жатыр':'аяқталды'};
 const tfmt=x=>new Date(x.starts_at).toLocaleString('kk-KZ',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' — '+new Date(x.ends_at).toLocaleTimeString('kk-KZ',{hour:'2-digit',minute:'2-digit'});
@@ -133,7 +171,7 @@ async function listStand(){
 }
 $('tb').onclick=()=>{TID=0;TD=null;lobbyUI()};
 $('tj').onclick=async()=>{try{await rpc('join_tournament',{t:TID});$('lm').textContent=''}catch(e){$('lm').textContent='Қате: '+e.message}listStand().catch(()=>{})};
-document.querySelectorAll('[data-tm]').forEach(b=>b.onclick=async()=>{try{openMatch(await rpc('create_match',{side:b.dataset.tm,t:TID}))}catch(e){$('lm').textContent='Қате: '+e.message}});
+document.querySelectorAll('[data-tm]').forEach(b=>b.onclick=()=>tcOpen(b.dataset.tm,TID));
 $('tc').onclick=async()=>{const n=$('tn').value.trim(),st=Date.now()+Math.max(0,+$('ts').value||0)*60000,en=st+Math.max(5,+$('td').value||60)*60000;
  try{await rpc('create_tournament',{n,st:new Date(st).toISOString(),en:new Date(en).toISOString()});$('tn').value='';listTour()}catch(e){$('lm').textContent='Қате: '+e.message}};
 try{$('em').value=localStorage.getItem('tz_lg')||''}catch(e){}

@@ -9,6 +9,27 @@ const tick=()=>new Promise(r=>setTimeout(r,12));
 // «Толық күш» деңгейі бірнеше секунд терең ойлай алады.
 const LV=[{n:'Жылдам',ms:400,d:18},{n:'Шебер',ms:1800,d:28},{n:'Толық күш',ms:6000,d:64}];
 let lvl=2,WK=null,wkId=0,wkPend=null;
+
+/* Уақыт бақылауы: бюллет, блиц, рапид, классика. Сағат бірінші жүрістен басталады. */
+let CK=null;
+function clkFmt(ms){ms=Math.max(0,ms);const s=Math.ceil(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;
+ return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(r).padStart(2,'0')}
+function clkRender(){const el=$('clk');if(!el)return;el.hidden=!CK;if(!CK)return;
+ const lab=s=>s===me?'Сіз':on();
+ const cell=s=>{const low=CK.t[s]<=10000?'color:#c0392b;':'';const now=s===CK.run?'background:var(--seg,#efeff3);font-weight:600;':'';
+  return `<span style="display:inline-flex;gap:8px;align-items:center;padding:6px 10px;border:1px solid var(--bd,#dcdce2);border-radius:10px;font-variant-numeric:tabular-nums;${now}${low}"><b>${esc(lab(s))}</b><span>${clkFmt(CK.t[s])}</span></span>`};
+ el.innerHTML=`<div class="row" style="margin:8px 0 4px">${cell(0)}${cell(1)}</div>`}
+function clkStop(){if(CK&&CK.tid){clearInterval(CK.tid);CK.tid=0}if(CK)CK.run=-1}
+function clkLose(side){if(!CK||g.over)return;clkStop();g.over=true;g.tmo=side;busy=false;src='';show()}
+function clkTick(){if(!CK||CK.run<0)return;const n=performance.now();CK.t[CK.run]-=n-CK.last;CK.last=n;
+ if(CK.t[CK.run]<=0){CK.t[CK.run]=0;clkRender();clkLose(CK.run);return}clkRender()}
+function clkStart(side){if(!CK||g.over)return;CK.run=side;CK.last=performance.now();if(!CK.tid)CK.tid=setInterval(clkTick,200);clkRender()}
+function clkAfterMove(side){if(!CK||g.over)return;CK.n++;if(CK.n>1)CK.t[side]+=CK.inc;clkStart(1-side)}
+function clkSetup(){clkStop();const v=mode==='play'&&$('tc')?$('tc').value:'';CK=null;
+ if(v){const p=v.split('+'),b=Math.max(1,+p[0]||3)*60000,i=Math.max(0,+p[1]||0)*1000;CK={base:b,inc:i,t:[b,b],run:-1,tid:0,n:0}}
+ clkRender();
+ // Сағат бірінші жүрістен (ақтың кезегінен) басталады: ойын басталысымен жүреді.
+ if(CK&&!g.over)clkStart(g.turn)}
 function worker(){if(WK!==null)return WK;try{
   const url=new URL('engine.js',location.href).href;
   const code='importScripts('+JSON.stringify(url)+');self.onmessage=function(ev){var d=ev.data,r=TZ.think(d.s,d.ms,d.d,function(p){self.postMessage({id:d.id,p:p})},d.ex);self.postMessage({id:d.id,r:{l:r,dp:r.depth,n:r.nodes,t:r.ms}})};';
@@ -55,37 +76,44 @@ function board(s,click){const o=me*9;
  const T=[8,7,6,5,4,3,2,1,0].map(j=>cell((o+9+j)%18,0,1)).join(''),B=[0,1,2,3,4,5,6,7,8].map(j=>cell(o+j,1,0)).join('');
  const nt=mode==='an'?'Ойыншы 2':mode==='tr'?'ЖИ 2 (қара)':on()+' ('+(me?'ақ':'қара')+')',nb=mode==='an'?'Ойыншы 1':mode==='tr'?'ЖИ 1 (ақ)':'Сіз ('+(me?'қара':'ақ')+')';
  $('bd').innerHTML=`<div class="bo"><div class="pb"><span>${esc(nt)}</span><span>қазан <b>${s.k[1-me]}</b></span></div><div class="gr">${T}</div><div class="gr" style="margin-top:6px">${B}</div><div class="pb" style="padding:8px 6px 2px"><span>${nb}</span><span>қазан <b>${s.k[me]}</b></span></div>${lmText()}</div>`}
-function show(){if(mode==='tr')return showTr();if(mode!=='an'){if(mode==='play'&&g.over&&learned!==hist){learned=hist;const w=g.k[0]>g.k[1]?0:g.k[1]>g.k[0]?1:-1;if(w>=0&&hist.length){learn(BK,[hist.map(p=>({p}))],w,{q:1});bsv();sbPush(hist.join(''));src=(src?src+' ':'')+'Партия кітапханаға қосылды.'}
-  if(hist.length)recB(g.k[me]>81?'w':g.k[1-me]>81?'l':'d')}board(g,!busy&&!g.over&&g.turn===me);
-  $('stt').textContent=g.over?(g.k[me]>81?'Жеңдіңіз! ':g.k[1-me]>81?on()+' жеңді. ':'Тең ойын. ')+`Есеп ${g.k[me]}:${g.k[1-me]}`:busy?on()+' ойланып жатыр…':g.turn===me?'Жүріс сіздікі. Отауды таңдаңыз.':on()+' жүрісін күтіңіз…';
+function show(){if(mode==='tr')return showTr();
+ if(CK&&(g.over||mode!=='play'))clkStop();
+ if(mode!=='an'){if(mode==='play'&&g.over&&learned!==hist){learned=hist;const w=g.k[0]>g.k[1]?0:g.k[1]>g.k[0]?1:-1;if(w>=0&&hist.length&&g.tmo==null){learn(BK,[hist.map(p=>({p}))],w,{q:1});bsv();sbPush(hist.join(''));src=(src?src+' ':'')+'Партия кітапханаға қосылды.'}
+  if(hist.length)recB(g.tmo!=null?(g.tmo===me?'l':'w'):(g.k[me]>81?'w':g.k[1-me]>81?'l':'d'))}board(g,!busy&&!g.over&&g.turn===me);
+  const endTxt=g.tmo!=null?(g.tmo===me?'Уақыт бітті — '+on()+' жеңді. ':on()+' уақыты бітті — сіз жеңдіңіз. '):(g.k[me]>81?'Жеңдіңіз! ':g.k[1-me]>81?on()+' жеңді. ':'Тең ойын. ');
+  $('stt').textContent=g.over?endTxt+`Есеп ${g.k[me]}:${g.k[1-me]}`:busy?on()+' ойланып жатыр…':g.turn===me?'Жүріс сіздікі. Отауды таңдаңыз.':on()+' жүрісін күтіңіз…';
+  if(CK)clkRender();
   if(mode==='on'&&seat<0)$('stt').textContent='Көрермен режимі: тек қарап отырсыз.';
   $('inf').innerHTML=mode==='on'?`<div class="note">${esc(onMsg)}</div>`:src?`<div class="note">${src}</div>`:'';$('res').innerHTML=''}
  else if(A){if(cur)setLM(A.st[cur-1],A.pl[cur-1].i-1);else{lastF=-1;LP=null}board(A.st[cur],false);drawA()}
  else{lastF=-1;board(init(),false);$('stt').textContent='Партияны талдаңыз, тақта осында ашылады.';$('inf').innerHTML='';$('res').innerHTML=''}}
 $('bd').onclick=async e=>{const b=e.target.closest('.pit');if(!b||mode==='an'||busy||g.over||g.turn!==me||(mode==='on'&&(seat<0||MST!=='playing')))return;
- const i=+b.dataset.i;hist.push(i+1);setLM(g,i);mov(g,i);src='';if(mode==='on'){sendMv();return show()}if(g.over)return show();await bot()};
-async function bot(){busy=true;show();await tick();let pk=null;const fst=mode!=='on'&&!hist.length;if(fst)pk=Math.random()<.5?3:6;
+ const i=+b.dataset.i;hist.push(i+1);setLM(g,i);mov(g,i);src='';if(mode==='on'){sendMv();return show()}if(g.over)return show();if(mode==='play')clkAfterMove(me);await bot()};
+async function bot(){busy=true;if(CK&&!g.over&&CK.run<0)clkStart(g.turn);show();await tick();let pk=null;const fst=mode!=='on'&&!hist.length;if(fst)pk=Math.random()<.5?3:6;
  const gg=g,mm=mode;
  if(FORCE&&hist.length<FORCE.length&&g.turn!==me){const p=FORCE[hist.length]-1;if(legal(g).includes(p))pk=p}
  const B=cp?P[cp]&&P[cp].b[key(g)]:BK.b[key(g)]||SH.b[key(g)];
  if(pk==null&&B){const e=Object.entries(B).filter(([i])=>g.p[g.turn*9+ +i-1]>0),t=e.reduce((a,x)=>a+x[1],0);
   if(t){let r=Math.random()*t;for(const x of e){r-=x[1];if(r<=0){pk=+x[0]-1;break}}if(pk==null)pk=+e[0][0]-1;src=cp?`${esc(cp)} бұл позицияда ${t} рет ойнаған (оның ойындарынан).`:'Жүріс дебют кітапханасынан алынды.'}}
- if(pk==null){const cf=LV[lvl]||LV[2],ms=cp?700:cf.ms,dp=cp?18:cf.d;
+ if(pk==null){const cf=LV[lvl]||LV[2],dp=cp?18:cf.d;let ms=cp?700:cf.ms;
+  if(CK){const rem=CK.t[1-me];ms=Math.max(90,Math.min(ms,rem*0.4))}
   let sc=await thinkDeep(cl(g),ms,dp,pp=>{if(pp&&pp.d>1&&busy)$('stt').textContent=on()+' ойланып жатыр… тереңдік '+pp.d});
   if(!sc||!sc.length)sc=think(g,ms,dp);
-  if(g!==gg||mode!==mm){busy=false;return}
+  if(g.over||g!==gg||mode!==mm){busy=false;return}
   sc.sort((a,b)=>b.v-a.v);let c=sc[0];if(cp||lvl===0){const nr=sc.filter(x=>x.v>=sc[0].v-60);c=nr[Math.random()*nr.length|0]}pk=c.i;src=cp&&P[cp]?`Бұл позиция ${esc(cp)} ойындарында жоқ, қозғалтқыш ойнады.`:'';
   if(sc.depth)src+=(src?' ':'')+`Тереңдік: ${sc.depth}`+(sc.nodes?` · ${Math.round(sc.nodes/1000)} мың түйін`:'')+'.'}
  if(fst)src='Жаңа партия 4 немесе 7 отаудан басталады.';
- hist.push(pk+1);setLM(g,pk);mov(g,pk);busy=false;show()}
+ hist.push(pk+1);setLM(g,pk);mov(g,pk);busy=false;if(mode==='play'&&!g.over)clkAfterMove(1-me);show()}
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 function setMode(m){mode=m;['stt','bd','inf','res'].forEach(x=>$(x).hidden=false);document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
  if(m!=='tr')TR.run=false;$('trp').hidden=m!=='tr';
- $('pan').hidden=m!=='an';$('ppl').hidden=m==='an'||m==='on'||m==='tr';$('po').hidden=m!=='on';$('lv').hidden=m==='pl';$('pp').hidden=m!=='pl';$('bk').hidden=m!=='play';$('ec').hidden=m!=='play';
+ $('pan').hidden=m!=='an';$('ppl').hidden=m==='an'||m==='on'||m==='tr';$('po').hidden=m!=='on';$('lv').hidden=m==='pl';if($('tc'))$('tc').hidden=m!=='play';$('pp').hidden=m!=='pl';$('bk').hidden=m!=='play';$('ec').hidden=m!=='play';
  if(m==='pl'){cp=$('sel').value;me=+$('sd').value;$('pm').textContent=cp&&P[cp]?`${cp}: ${P[cp].g} партия негізінде ойнайды.`:'Алдымен «Ойыншы қосу» арқылы ойыншының партияларын енгізіңіз.'}else{cp='';me=m==='play'?+$('ec').value:m==='on'?Math.max(seat,0):0}
  if(m!=='an'&&m!=='on'){g=init();hist=[];busy=false;src='';lastF=-1}
+ clkSetup();
  if((m==='play'||m==='pl')&&me===1)bot();else show();if(m==='on')lobbyUI();else stopPoll()}
-$('nw').onclick=()=>{FORCE=null;g=init();hist=[];busy=false;src='';lastF=-1;if(me===1)bot();else show()};
+$('nw').onclick=()=>{FORCE=null;g=init();hist=[];busy=false;src='';lastF=-1;if(mode==='play')clkSetup();if(me===1)bot();else show()};
+if($('tc'))$('tc').onchange=()=>$('nw').onclick();
 $('lv').onclick=()=>{lvl=(lvl+1)%LV.length;$('lv').textContent='Деңгей: '+LV[lvl].n;$('nw').onclick()};
 $('toan').onclick=()=>{$('rec').value=hist.join(' ');setMode('an');run()};
 $('ex').onclick=()=>{let s=init(),m=[];for(let k=0;k<36&&!s.over;k++){const l=legal(s),i=l[Math.random()*l.length|0];m.push(i+1);mov(s,i)}$('rec').value=m.join(' ');run()};
@@ -201,7 +229,8 @@ function learn(st,gs,sd,opt){let mv=0,cut=0;const book=st===BK||st===SH,qf=!!(bo
  st.g++;
  for(const[k,p,t,ok,pos]of e){if(book&&t!==w)continue;if(book&&!ok)continue;if(qf&&pos&&!goodMove(pos,p-1))continue;const o=st.b[k]||(st.b[k]={});o[p]=(o[p]||0)+(book?3:1);mv++}}return{mv,cut}}
 // Жүріс статикалық баға бойынша үздік бағадан 160 сантиқазаннан артық жоғалтпаса — «дұрыс».
-function goodMove(s,i){const sc=root(s,1);if(!sc.length)return true;const flip=s.turn===1,val=x=>flip?-x.v:x.v,best=val(sc[0]),p=sc.find(x=>x.i===i);return !p||best-val(p)<=160}
+// root() бағасы жүріс жасайтын жақтың көзімен келеді, сондықтан айналдыру қажет емес.
+function goodMove(s,i){const sc=root(s,1);if(!sc.length)return true;const p=sc.find(x=>x.i===i);return !p||sc[0].v-p.v<=160}
 $('ba').onclick=()=>{const gs=$('bg').value.split(/\n\s*\n/).map(parse).filter(a=>a.length);if(!gs.length){$('bm').textContent='Партия жазыңыз.';return}
  const r=learn(BK,gs,2,{q:1});bsv();Promise.all(gs.map(a=>sbPush(a.map(m=>m.p).join('')))).then(rs=>{$('bm').textContent+=' Дерекқор: '+(rs.every(x=>x==='ok')?'жіберілді (мақұлдауды күтеді).':rs.find(x=>x!=='ok'))});$('bm').textContent=`${gs.length} партия, ${r.mv} жүріс үйренді.`+(r.cut?` ${r.cut} партия ереже қатесінен ерте тоқтады.`:'');$('bg').value=''};
 (function(){const s=$('tsp');if(s&&s.options){const mp={'40':'150','120':'400','300':'1000'};Array.from(s.options).forEach(o=>{if(mp[o.value])o.value=mp[o.value]});s.value='400'}})();
@@ -242,3 +271,61 @@ if(BKJ)BKJ.onchange=e=>{const f=e.target.files[0];if(!f)return;
  }catch(err){$('bkm').textContent='Қате: '+err.message}})};
 
 openList();
+
+/* ---------------- Суреттен үйрету (галереядан 50 суретке дейін) ----------------
+   Суреттер браузерде OCR-мен (tesseract.js) оқылады, жазба жүрістерге айналып,
+   сайттың оқу қорына қосылады. Серверге ештеңе жіберілмейді. */
+function igClean(t){return String(t==null?'':t).replace(/[×хХ]/g,'x').replace(/[ОоOөӨ]/g,'0').replace(/[\u00a0\u2000-\u200b]/g,' ')}
+function igMoves(block){const out=[];
+ for(let line of igClean(block).split(/\r?\n/)){line=line.replace(/[:;,.]/g,' ').trim();if(!line)continue;
+  let ts=line.split(/\s+/).filter(Boolean);
+  if(ts.length>2&&/^\d+$/.test(ts[0])&&+ts[0]===Math.floor(out.length/2)+1)ts=ts.slice(1);
+  for(let t of ts){t=t.replace(/^\d+[)]+/,'').replace(/[^0-9xX]/g,'');if(!t)continue;if(!/^[1-9]/.test(t))continue;
+   if(t.length<=3)out.push(+t[0]);
+   else for(let i=0;i<t.length;i+=2){const c=t[i];if(c>='1'&&c<='9')out.push(+c)}}}
+ return out}
+function igGames(text){const out=[];let cur=[];
+ const push=()=>{if(cur.length>=4)out.push(cur.slice(0,400));cur=[]};
+ for(const line of igClean(text).split(/\r?\n/)){
+  if(!line.trim()){push();continue}
+  if(/Партия|Game|№/i.test(line)){push();continue}
+  if(/^\s*1\s*[.)]/.test(line)&&cur.length>=4)push();
+  cur=cur.concat(igMoves(line.replace(/^\s*\d+\s*[.)]\s*/,'')));
+  if(cur.length>=400)push()}
+ push();return out}
+const IGM=$('igm');let IGRun=false;
+function igScript(){return new Promise((res,rej)=>{
+ if(window.Tesseract)return res(window.Tesseract);
+ const s=document.createElement('script');
+ s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+ s.onload=()=>window.Tesseract?res(window.Tesseract):rej(new Error('OCR кітапханасы жүктелмеді'));
+ s.onerror=()=>rej(new Error('OCR кітапханасын жүктеу мүмкін болмады — интернет қажет'));
+ document.head.appendChild(s)})}
+if(IGM){
+ IGM.onchange=()=>{const n=(IGM.files||[]).length;
+  $('igq').textContent=n?Math.min(n,50)+' сурет таңдалды'+(n>50?' (тек 50-і алынады)':''):'Сурет таңдалмады'};
+ $('igs').onclick=()=>{IGRun=false;$('igst').textContent='Тоқтатылуда…'};
+ $('igb').onclick=async()=>{if(IGRun)return;
+  const files=Array.from(IGM.files||[]).slice(0,50);
+  if(!files.length){$('igst').textContent='Алдымен галереядан сурет таңдаңыз (50 суретке дейін).';return}
+  IGRun=true;$('igb').disabled=true;
+  let read=0,games=0,mv=0,skip=0,err='';
+  const set=(i,t)=>{$('igbar').style.width=(files.length?i/files.length*100:0)+'%';$('igst').textContent=t};
+  set(0,'OCR кітапханасы жүктелуде…');
+  try{
+   const T=await igScript();
+   const w=await T.createWorker('eng',1,{logger:m=>{if(m&&m.status==='recognizing text')set(read,'Оқылуда: '+(read+1)+'/'+files.length)}});
+   await w.setParameters({tessedit_char_whitelist:'0123456789xX.,:;№ '});
+   for(let i=0;i<files.length&&IGRun;i++){
+    set(i,'Оқылуда: '+(i+1)+'/'+files.length+' — '+files[i].name);
+    try{
+     const r=await w.recognize(files[i]);read++;
+     const gs=igGames((r&&r.data&&r.data.text)||'');
+     for(const gm of gs){games++;const rr=learn(BK,[gm.map(p=>({p}))],2,{q:1});mv+=rr.mv;if(!rr.mv)skip++}
+    }catch(e){err=String(e.message||e)}
+    set(i+1,'Оқылды: '+read+' сурет · '+games+' партия · қорға '+mv+' жүріс қосылды')}
+   try{await w.terminate()}catch(e){}
+  }catch(e){err=String(e.message||e)}
+  IGRun=false;$('igb').disabled=false;bsv();openList();
+  $('igst').textContent=(err?'Қате: '+err+' · ':'')+'Дайын: '+read+'/'+files.length+' сурет, '+games+' партия табылды, '+mv+' жүріс үйренді.'+(skip?' ('+skip+' партия толық емес немесе жеңіспен аяқталмаған.)':'')};
+}
