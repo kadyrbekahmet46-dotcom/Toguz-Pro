@@ -129,16 +129,23 @@ $('ex').onclick=()=>{let s=init(),m=[];for(let k=0;k<36&&!s.over;k++){const l=le
 $('go').onclick=run;
 $('fl').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(t=>{$('rec').value=t;run()})};
 
-let TR={run:false,games:30,ms:120,done:0,w:0,b:0,dr:0,pos:0,sent:0,err:'',fast:false,seen:new Set()};
+let TR={run:false,games:30,ms:3000,d:40,done:0,w:0,b:0,dr:0,pos:0,sent:0,err:'',fast:false,seen:new Set()};
 function showTr(){if($('opn'))openList();const t=TR;if(t.fast){$('bd').hidden=true;$('bd').innerHTML=''}else{$('bd').hidden=false;board(g,false)}
  $('stt').textContent=t.run?`Жаттығу жүріп жатыр: ${t.done}/${t.games} партия · ақ ${t.w} : ${t.b} қара · тең ${t.dr}`
   :t.done?`Жаттығу аяқталды: ${t.done} партия · ақ ${t.w} : ${t.b} қара · тең ${t.dr}. Оқу қорына ${t.pos} жүріс қосылды.`
   :'«Бастау» түймесін басыңыз: екі қозғалтқыш бір-бірімен ойнайды.';
  $('inf').innerHTML=`<div class="note">Оқу қоры: ${Object.keys(BK.b).length} позиция, ${BK.g} партия. Бот осы қорды «Қозғалтқыш» режимінде де қолданады.</div>`+(t.sent?`<div class="note">Supabase-ке жіберілді: ${t.sent} партия (мақұлдауды күтеді).</div>`:'')+(t.err?`<div class="note">Supabase қатесі: ${esc(String(t.err)).slice(0,120)}</div>`:'');
  $('res').innerHTML='';$('tbar').style.width=(t.games?Math.min(100,t.done/t.games*100):0)+'%'}
-function trMove(s,ms){const sc=think(s,ms,8).sort((a,b)=>b.v-a.v),top=sc.filter(x=>x.v>=sc[0].v-25);return top[Math.random()*top.length|0].i}
+// Өзін-өзі ойнағанда «жылдам» жүріс жарамайды: ЖИ шынымен ойланып ойнауы керек.
+// Іздеу бөлек Worker-де жүреді (thinkDeep), сондықтан ұзақ ойлау бетті қаттырмайды.
+async function trMove(s,ms,dep){const w=worker();
+ if(w){const sc=await thinkDeep(cl(s),ms,dep||40);
+  if(sc&&sc.length){sc.sort((a,b)=>b.v-a.v);const top=sc.filter(x=>x.v>=sc[0].v-25);return top[Math.random()*top.length|0].i}}
+ // Worker жоқ болса ғана беттің өзінде қысқа іздеу.
+ const sc=think(s,Math.min(ms,1200),12);if(!sc||!sc.length){const l=legal(s);return l[0]}
+ sc.sort((a,b)=>b.v-a.v);const top=sc.filter(x=>x.v>=sc[0].v-25);return top[Math.random()*top.length|0].i}
 async function trainRun(){if(TR.run)return;
- TR.run=true;TR.done=TR.w=TR.b=TR.dr=TR.pos=TR.sent=0;TR.err='';TR.games=+$('tgm').value||30;TR.ms=+$('tsp').value||400;TR.fast=!!$('tfb').checked;
+ TR.run=true;TR.done=TR.w=TR.b=TR.dr=TR.pos=TR.sent=0;TR.err='';TR.games=+$('tgm').value||30;TR.ms=+$('tsp').value||3000;TR.d=40;TR.fast=!!$('tfb').checked;
  $('tb3').disabled=true;$('tm').textContent='';showTr();
  let lastS=null,lastM=[];
  while(TR.run&&TR.done<TR.games){
@@ -148,7 +155,7 @@ async function trainRun(){if(TR.run)return;
    const kk=key(s),op=n<12,d=SH.b[kk],b=(op&&d?d:null)||BK.b[kk]||(op?d:null);
    if(pk==null&&b&&Math.random()<(op?.85:.5)){const e=Object.entries(b).filter(([i])=>s.p[s.turn*9+ +i-1]>0),tot=e.reduce((a,x)=>a+x[1],0);
     if(tot){let r=Math.random()*tot;for(const x of e){r-=x[1];if(r<=0){pk=+x[0]-1;break}}}}
-   if(pk==null)pk=trMove(s,TR.ms);
+   if(pk==null){pk=await trMove(s,TR.ms,TR.d);if(!TR.run)break}
    mvs.push(pk+1);n++;
    if(TR.fast){mov(s,pk);if(n%60===0){g=cl(s);lastS=s;lastM=mvs.slice();showTr();await new Promise(r=>setTimeout(r,0))}}
    else{setLM(s,pk);mov(s,pk);g=cl(s);hist=mvs.slice();showTr();await tick()}}
@@ -258,7 +265,6 @@ $('ba').onclick=()=>{const raw=$('bg').value;if(!raw.trim()){$('bm').textContent
  $('bm').textContent=(r.mv?`${gs.length} партия, ${r.mv} жүріс үйренді (екі жақ та).`:`Жүріс үйренбеді: жазбада 1–9 аралығындағы отау нөмірлері бар ма, тексеріңіз.`)
  +(r.sk?` ${r.sk} жүріс ережеге сай болмағандықтан өткізілді (жазбадағы қате цифр немесе үзіліс).`:'')
  +(r.cut?` ${r.cut} партия партия аяқталған жерден кейін тоқтады.`:'')+' Бот енді осы жүрістерді ойнайды.';$('bg').value=''};
-(function(){const s=$('tsp');if(s&&s.options){const mp={'40':'150','120':'400','300':'1000'};Array.from(s.options).forEach(o=>{if(mp[o.value])o.value=mp[o.value]});s.value='400'}})();
 
 // Талдау нәтижесін дебют қорына қосу: тек жеңген жақтың дұрыс жүрістері.
 function learnA(){if(!A||!A.pl.length)return;const pl=A.pl,l=$('lan');
