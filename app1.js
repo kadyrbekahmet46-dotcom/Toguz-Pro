@@ -236,7 +236,7 @@ $('pa').onclick=()=>{const n=$('pn').value.trim().slice(0,30),sd=+$('ps').value,
  sv();fillSel();$('sel').value=n;setMode('pl');$('pm').textContent=`${n}: ${gs.length} партия, ${mv} жүріс қосылды.`+(cut?` ${cut} партия ереже қатесінен ерте тоқтады.`:'')+' Енді ойнаңыз.';
  $('pn').value=$('pg').value=''};
 function learn(st,gs,sd,opt){let mv=0,cut=0,sk=0;const book=st===BK||st===SH,qf=!!(book&&opt&&opt.q),
- // all — «Қозғалтқышқа ойын үйрету» / суреттен үйрету: нақты адам ойнаған жазба
+ // all — суреттен үйрету: нақты адам ойнаған жазба
  // толық оқылады (екі жақ та, партия аяқталмаса да), ал дана жүрістер өткізіледі.
  all=!!(book&&opt&&opt.all);
  for(const a of gs){let s=init(),e=[];
@@ -255,16 +255,6 @@ function learn(st,gs,sd,opt){let mv=0,cut=0,sk=0;const book=st===BK||st===SH,qf=
 // Жүріс статикалық баға бойынша үздік бағадан 160 сантиқазаннан артық жоғалтпаса — «дұрыс».
 // root() бағасы жүріс жасайтын жақтың көзімен келеді, сондықтан айналдыру қажет емес.
 function goodMove(s,i){const sc=root(s,1);if(!sc.length)return true;const p=sc.find(x=>x.i===i);return !p||sc[0].v-p.v<=160}
-$('ba').onclick=()=>{const raw=$('bg').value;if(!raw.trim()){$('bm').textContent='Партия жазыңыз.';return}
- // Алдымен жай жүрістер тізімін оқимыз; болмаса (бағанды кесте, нөмірлер, әріптер)
- // суретті оқитын сол igGames пасерін қолданамыз — сонда батырма да жұмыс істейді.
- let gs=raw.split(/\n\s*\n/).map(parse).filter(a=>a.length);
- if(!gs.length)gs=igGames(raw).map(a=>a.map(p=>({p}))).filter(a=>a.length);
- if(!gs.length){$('bm').textContent='Жүрістер табылмады: 1–9 аралығындағы отау нөмірлерін жазыңыз (мыс. «76 90»).';return}
- const r=learn(BK,gs,2,{q:1,all:1});bsv();Promise.all(gs.map(a=>sbPush(a.map(m=>m.p).join('')))).then(rs=>{$('bm').textContent+=' Дерекқор: '+(rs.every(x=>x==='ok')?'жіберілді (мақұлдауды күтеді).':rs.find(x=>x!=='ok'))});
- $('bm').textContent=(r.mv?`${gs.length} партия, ${r.mv} жүріс үйренді (екі жақ та).`:`Жүріс үйренбеді: жазбада 1–9 аралығындағы отау нөмірлері бар ма, тексеріңіз.`)
- +(r.sk?` ${r.sk} жүріс ережеге сай болмағандықтан өткізілді (жазбадағы қате цифр немесе үзіліс).`:'')
- +(r.cut?` ${r.cut} партия партия аяқталған жерден кейін тоқтады.`:'')+' Бот енді осы жүрістерді ойнайды.';$('bg').value=''};
 
 // Талдау нәтижесін дебют қорына қосу: тек жеңген жақтың дұрыс жүрістері.
 function learnA(){if(!A||!A.pl.length)return;const pl=A.pl,l=$('lan');
@@ -303,7 +293,7 @@ if(BKJ)BKJ.onchange=e=>{const f=e.target.files[0];if(!f)return;
 
 openList();
 
-/* ---------------- Суреттен үйрету (галереядан 50 суретке дейін) ----------------
+/* ---------------- Суреттен үйрету (сурет санына шектеу жоқ) ----------------
    Суреттер браузерде OCR-мен (tesseract.js) оқылады, жазба жүрістерге айналып,
    сайттың оқу қорына қосылады. Серверге ештеңе жіберілмейді. */
 function igClean(t){return String(t==null?'':t).replace(/[×хХ]/g,'x').replace(/[ОоOөӨ]/g,'0').replace(/[\u00a0\u2000-\u200b]/g,' ')}
@@ -433,11 +423,11 @@ function igScript(){return new Promise((res,rej)=>{
  document.head.appendChild(s)})}
 if(IGM){
  IGM.onchange=()=>{const n=(IGM.files||[]).length;
-  $('igq').textContent=n?Math.min(n,50)+' сурет таңдалды'+(n>50?' (тек 50-і алынады)':''):'Сурет таңдалмады'};
+  $('igq').textContent=n?n+' сурет таңдалды':'Сурет таңдалмады'};
  $('igs').onclick=()=>{IGRun=false;$('igst').textContent='Тоқтатылуда…'};
  $('igb').onclick=async()=>{if(IGRun)return;
-  const files=Array.from(IGM.files||[]).slice(0,50);
-  if(!files.length){$('igst').textContent='Алдымен галереядан сурет таңдаңыз (50 суретке дейін).';return}
+  const files=Array.from(IGM.files||[]);
+  if(!files.length){$('igst').textContent='Алдымен галереядан сурет таңдаңыз.';return}
   IGRun=true;$('igb').disabled=true;
   const hand=!!($('igh')&&$('igh').checked),texts=[];
   let read=0,games=0,mv=0,skip=0,err='',fail=0,badf=[];
