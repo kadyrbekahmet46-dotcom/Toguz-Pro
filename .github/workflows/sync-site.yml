@@ -1,0 +1,25 @@
+name: sync-site
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  sync:
+    if: "!contains(github.event.head_commit.message, '[sync]')"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull deployed files
+        run: |
+          for f in index.html app1.js app2.js engine.js c.css; do
+            curl -fsSL "https://site-b7ychk.freebuff.site/$f" -o "$f"
+          done
+      - name: Commit and push
+        run: |
+          git config user.name "sync-bot"
+          git config user.email "sync-bot@users.noreply.github.com"
+          git add index.html app1.js app2.js engine.js c.css
+          git diff --cached --quiet || git commit -m "[sync] deployed site"
+          git push
