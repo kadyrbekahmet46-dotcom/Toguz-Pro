@@ -348,7 +348,25 @@ function igHeicLib(){return new Promise((res,rej)=>{
  s.onload=()=>window.heic2any?res(window.heic2any):rej(new Error('HEIC кітапханасы жүктелмеді'));
  s.onerror=()=>rej(new Error('HEIC кітапханасын жүктеу мүмкін болмады'));
  document.head.appendChild(s)})}
-async function igToPng(file){
+/* Қолжазба режимі: сұрға айналдыру, Otsu бойынша ақ-қара, ұзын кесте
+   сызықтарын өшіру. Содан кейін tesseract цифрларды анығырақ көреді. */
+function igHand(cv){
+ const cx=cv.getContext('2d'),W=cv.width,H=cv.height,d=cx.getImageData(0,0,W,H),a=d.data;
+ const g=new Uint8Array(W*H);
+ for(let i=0,p=0;i<a.length;i+=4,p++)g[p]=(a[i]*299+a[i+1]*587+a[i+2]*114)/1000|0;
+ const hist=new Uint32Array(256);for(let i=0;i<g.length;i++)hist[g[i]]++;
+ const tot=g.length;let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];
+ let sb=0,wb=0,best=-1,t=150;
+ for(let i=0;i<256;i++){wb+=hist[i];if(!wb)continue;const wf=tot-wb;if(!wf)break;sb+=i*hist[i];
+  const m=sb/wb-(sum-sb)/wf,v=wb*wf*m*m;if(v>best){best=v;t=i}}
+ const ink=new Uint8Array(W*H);
+ for(let i=0,p=0;i<a.length;i+=4,p++){const k=g[p]<t?0:255;ink[p]=k?0:1;a[i]=a[i+1]=a[i+2]=k;a[i+3]=255}
+ for(let y=0;y<H;y++){let c=0;for(let x=0;x<W;x++)c+=ink[y*W+x];
+  if(c>W*.72)for(let x=0;x<W;x++){const p=(y*W+x)*4;a[p]=a[p+1]=a[p+2]=255}}
+ for(let x=0;x<W;x++){let c=0;for(let y=0;y<H;y++)c+=ink[y*W+x];
+  if(c>H*.72)for(let y=0;y<H;y++){const p=(y*W+x)*4;a[p]=a[p+1]=a[p+2]=255}}
+ cx.putImageData(d,0,0)}
+async function igToPng(file,hand){
  const max=2600;let src=file;
  const heic=/heic|heif/i.test(file.type||'')||/\.(heic|heif)$/i.test(file.name||'');
  if(heic){try{const H=await igHeicLib();const out=await H({blob:file,toType:'image/jpeg',quality:.92});src=Array.isArray(out)?out[0]:out}catch(e){}}
@@ -364,6 +382,7 @@ async function igToPng(file){
  const cv=document.createElement('canvas');cv.width=cw;cv.height=ch;
  const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cw,ch);cx.drawImage(bm,0,0,cw,ch);
  if(bm.close)try{bm.close()}catch(e){}
+ if(hand)try{igHand(cv)}catch(e){}
  const b=await new Promise(res=>cv.toBlob(res,'image/png'));
  if(!b)throw new Error('сурет өңделмеді');
  return b}
@@ -382,6 +401,7 @@ if(IGM){
   const files=Array.from(IGM.files||[]).slice(0,50);
   if(!files.length){$('igst').textContent='Алдымен галереядан сурет таңдаңыз (50 суретке дейін).';return}
   IGRun=true;$('igb').disabled=true;
+  const hand=!!($('igh')&&$('igh').checked),texts=[];
   let read=0,games=0,mv=0,skip=0,err='',fail=0,badf=[];
   const set=(i,t)=>{$('igbar').style.width=(files.length?i/files.length*100:0)+'%';$('igst').textContent=t};
   set(0,'OCR кітапханасы жүктелуде…');
@@ -389,20 +409,34 @@ if(IGM){
    const T=await igScript();
    const w=await T.createWorker('eng',1,{logger:m=>{if(m&&m.status==='recognizing text')set(read,'Оқылуда: '+(read+1)+'/'+files.length)}});
    await w.setParameters({tessedit_char_whitelist:'0123456789xX.,:;№ '});
+   if(hand)await w.setParameters({tessedit_pageseg_mode:'6'});
    for(let i=0;i<files.length&&IGRun;i++){
     set(i,'Оқылуда: '+(i+1)+'/'+files.length+' — '+files[i].name);
     try{
      set(i,'Дайындалуда: '+(i+1)+'/'+files.length+' — '+files[i].name);
-     const blob=await igToPng(files[i]);
+     const blob=await igToPng(files[i],hand);
      const r=await w.recognize(blob);read++;
-     const gs=igGames((r&&r.data&&r.data.text)||'');
-     for(const gm of gs){games++;const rr=igLearn(gm);mv+=rr.mv;if(!rr.mv)skip++}
+     const txt=(r&&r.data&&r.data.text)||'';
+     if(hand){texts.push(txt)}
+     else{const gs=igGames(txt);
+      for(const gm of gs){games++;const rr=igLearn(gm);mv+=rr.mv;if(!rr.mv)skip++}}
     }catch(e){fail++;if(badf.length<3)badf.push(files[i].name+': '+String(e.message||e))}
     set(i+1,'Оқылды: '+read+' сурет · '+games+' партия · қорға '+mv+' жүріс қосылды'+(fail?' · ашылмаған: '+fail:''))}
    try{await w.terminate()}catch(e){}
   }catch(e){err=String(e.message||e)}
   IGRun=false;$('igb').disabled=false;bsv();openList();
-  $('igst').textContent=(err?'Қате: '+err+' · ':'')+'Дайын: '+read+'/'+files.length+' сурет, '+games+' партия табылды, '+mv+' жүріс үйренді.'
+  if(hand&&texts.length){
+   $('igc').style.display='block';$('igt').value=texts.join('\n');
+  }
+  $('igst').textContent=(hand?'Қолжазба мәтіні төменде — тексеріп, «Осы жазбадан үйрету» басыңыз. ':'')+(err?'Қате: '+err+' · ':'')+'Дайын: '+read+'/'+files.length+' сурет, '+games+' партия табылды, '+mv+' жүріс үйренді.'
    +(skip?' ('+skip+' партия ережеге сай емес негізде қабылданбады.)':'')
    +(fail?' Ашылмаған сурет: '+fail+' ('+badf.join('; ')+')':'');}
+ $('iglb').onclick=()=>{
+  let n=0;const t=String($('igt').value||'').split(/\r?\n/).map(l=>{const s=l.trim();
+   if(/^\d{1,2}\s+\d{1,2}$/.test(s)){n++;return n+'. '+s}return l}).join('\n');
+  const gs=igGames(t);let games=0,mv=0,skip=0;
+  for(const gm of gs){games++;const rr=igLearn(gm);mv+=rr.mv;if(!rr.mv)skip++}
+  bsv();openList();
+  $('igcs').textContent=games?('Үйренді: '+games+' партия, '+mv+' жүріс'+(skip?' ('+skip+' партия ережеге сай емес)':'')):'Партия табылмады — жазбаны тексеріңіз.'};
+ $('igcb').onclick=()=>{$('igc').style.display='none';$('igt').value='';$('igcs').textContent=''};
 }

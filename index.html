@@ -96,8 +96,14 @@
           <div class="secTitle" style="margin-top:16px">Суреттен үйрету</div>
           <div class="note">Галереядан бірден 50 суретке дейін таңдаңыз. Агент суреттердегі кесте жазбаны (бірнеше баған болса да) оқып, алда тұрған жақтың дұрыс жүрістерін оқу қорына қосады.</div>
           <div class="row"><label class="btn g" style="cursor:pointer">Сурет таңдау<input type="file" id="igm" accept="image/*" multiple hidden></label><button class="btn" id="igb">Оқып үйрету</button><button class="btn g" id="igs">Тоқтату</button><span class="note" id="igq"></span></div>
+          <div class="row"><label class="note" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="igh"> Қол жазба (адам толтырған хаттама)</label></div>
           <div class="bar"><div id="igbar" style="width:0%"></div></div>
           <div class="note" id="igst"></div>
+          <div id="igc" style="display:none;margin-top:10px">
+            <div class="note">OCR оқыған мәтін. Қате цифрларды түзетіңіз (әр жол: «1. 76 90») немесе жай ғана әр жұпты бір жолға жазыңыз («76 90»), содан кейін үйретіңіз.</div>
+            <textarea id="igt" rows="10" style="width:100%;box-sizing:border-box;margin-top:8px;padding:8px;font-family:ui-monospace,monospace;font-size:13px;border:1px solid #d9d9e0;border-radius:10px"></textarea>
+            <div class="row" style="margin-top:8px"><button class="btn" id="iglb">Осы жазбадан үйрету</button><button class="btn g" id="igcb">Жабу</button><span class="note" id="igcs"></span></div>
+          </div>
         </div>
 
         <div class="panel" id="po" hidden>
