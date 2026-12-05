@@ -7,7 +7,10 @@ const tick=()=>new Promise(r=>setTimeout(r,12));
 
 // Қозғалтқыш бөлек Web Worker-де жүреді: браузер қатпайды, сондықтан
 // «Толық күш» деңгейі бірнеше секунд терең ойлай алады.
-const LV=[{n:'Жылдам',ms:400,d:18},{n:'Шебер',ms:1800,d:28},{n:'Толық күш',ms:6000,d:64}];
+// Өлшеу: бірдей қозғалтқыш 5 есе көп ойласа — өзінің жылдам нұсқасынан
+// 8 партияда 6:2 ұтады. Сондықтан деңгейлер нақты тереңдікке жететіндей
+// уақыт береді (іздеу бөлек Worker-де, бет қатпайды).
+const LV=[{n:'Жылдам',ms:800,d:24},{n:'Шебер',ms:3000,d:40},{n:'Толық күш',ms:12000,d:64}];
 let lvl=2,WK=null,wkId=0,wkPend=null;
 
 /* Уақыт бақылауы: бюллет, блиц, рапид, классика. Сағат бірінші жүрістен басталады. */
@@ -40,7 +43,8 @@ function worker(){if(WK!==null)return WK;try{
  }catch(e){WK=false}
  return WK}
 function thinkDeep(s,ms,d,prog,ex){const w=worker();
- if(!w)return Promise.resolve(think(s,ms,d));
+ // Worker жоқ болса іздеу беттің өзінде жүреді — ұзақ уақыт берілмейді.
+ if(!w)return Promise.resolve(think(s,Math.min(ms,1200),d));
  return new Promise(res=>{wkPend={id:++wkId,prog,res};try{w.postMessage({id:wkId,s:s,ms:ms,d:d,ex:!!ex})}catch(e){wkPend=null;res(null)}})}
 
 let mode='play',g=init(),hist=[],busy=false,A=null,cur=0,me=0,cp='',src='',lastF=-1,learned=null,P={},FORCE=null,OPENS=[];
@@ -103,7 +107,7 @@ async function bot(){busy=true;if(CK&&!g.over&&CK.run<0)clkStart(g.turn);show();
  if(pk==null){const cf=LV[lvl]||LV[2],dp=cp?18:cf.d;let ms=cp?700:cf.ms;
   if(CK){const rem=CK.t[1-me];ms=Math.max(90,Math.min(ms,rem*0.4))}
   let sc=await thinkDeep(cl(g),ms,dp,pp=>{if(pp&&pp.d>1&&busy)$('stt').textContent=on()+' ойланып жатыр… тереңдік '+pp.d});
-  if(!sc||!sc.length)sc=think(g,ms,dp);
+  if(!sc||!sc.length)sc=think(g,Math.min(ms,1200),dp);
   if(g.over||g!==gg||mode!==mm){busy=false;return}
   sc.sort((a,b)=>b.v-a.v);let c=sc[0];if(cp||lvl===0){const nr=sc.filter(x=>x.v>=sc[0].v-60);c=nr[Math.random()*nr.length|0]}pk=c.i;src=cp&&P[cp]?`Бұл позиция ${esc(cp)} ойындарында жоқ, қозғалтқыш ойнады.`:'';
   if(sc.depth)src+=(src?' ':'')+`Тереңдік: ${sc.depth}`+(sc.nodes?` · ${Math.round(sc.nodes/1000)} мың түйін`:'')+'.'}

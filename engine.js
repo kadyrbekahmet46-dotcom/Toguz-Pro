@@ -319,11 +319,53 @@
 
   const TT = new Map();
   const KILL = [];
+  // Тарих эвристикасы: жақ × отау (0..17), әр жақтың өз жүрісі бөлек бағаланады.
   let HIST = new Int32Array(18);
   let nodes = 0;
   let deadline = 0;
   let stopped = false;
   let lastDepth = 0;
+
+  /*
+   * Жүрісті кері қайтару: әр түйінде cl(s) арқылы жаңа объект жасаудың
+   * орнына позиция стенкаға жазылып, жүрістен кейін сол күйге қайтарылады.
+   * Бұл тармақтау жылдамдығын бірнеше есе арттырады, демек тереңдікті де.
+   */
+  const MAXP = 256;
+  const SP = new Int16Array(MAXP * PITS);
+  const SK = new Int16Array(MAXP * 2);
+  const ST = new Int8Array(MAXP * 2);
+  const SU = new Int8Array(MAXP);
+  const SOVER = new Uint8Array(MAXP);
+  let SPN = 0;
+
+  function snap(s) {
+    const b = SPN * PITS;
+    const k = SPN * 2;
+    const p = s.p;
+    for (let i = 0; i < PITS; i++) SP[b + i] = p[i];
+    SK[k] = s.k[0];
+    SK[k + 1] = s.k[1];
+    ST[k] = s.t[0];
+    ST[k + 1] = s.t[1];
+    SU[SPN] = s.turn;
+    SOVER[SPN] = s.over ? 1 : 0;
+    SPN++;
+  }
+
+  function unsnap(s) {
+    SPN--;
+    const b = SPN * PITS;
+    const k = SPN * 2;
+    const p = s.p;
+    for (let i = 0; i < PITS; i++) p[i] = SP[b + i];
+    s.k[0] = SK[k];
+    s.k[1] = SK[k + 1];
+    s.t[0] = ST[k];
+    s.t[1] = ST[k + 1];
+    s.turn = SU[SPN];
+    s.over = SOVER[SPN] === 1;
+  }
 
   const now =
     typeof performance !== "undefined" && performance.now
@@ -375,7 +417,7 @@
           if (m === ks[0]) v += 9e5;
           else if (m === ks[1]) v += 8e5;
         }
-        v += HIST[m];
+        v += HIST[s.turn * 9 + m];
       }
       scored.push([v, m]);
     }
@@ -411,9 +453,10 @@
     tactical.sort((a, b) => b[0] - a[0]);
 
     for (let i = 0; i < tactical.length; i++) {
-      const c = cl(s);
-      mov(c, tactical[i][1]);
-      const v = -quiesce(c, -beta, -alpha, qd + 1);
+      snap(s);
+      mov(s, tactical[i][1]);
+      const v = -quiesce(s, -beta, -alpha, qd + 1);
+      unsnap(s);
       if (stopped) return 0;
       if (v >= beta) return v;
       if (v > alpha) alpha = v;
@@ -425,6 +468,9 @@
     nodes++;
     if (timedOut()) return 0;
     if (s.over) return evPl(s, s.turn); // партия бітті, түрі маңызды емес
+    // Қарсылас жағында 3 тастан аз қалса — атсырау бір–екі жүрісте шешіледі,
+    // сондықтан соңына дейін қараймыз (ұзарту шектелген, тереңдік өспесін).
+    if (ply < 40 && depth <= 2 && sideStones(s, 1 - s.turn) <= 3) depth += 1;
     if (depth <= 0) return quiesce(s, alpha, beta, 0);
 
     hashState(s);
@@ -446,13 +492,20 @@
     orderMoves(s, moves, ttMove, ply);
 
     const startAlpha = alpha;
+    // Late move pruning: тар терезеде (PV емес) тереңдік 1-де соңғы тыныш
+    // жүрістер қаралмайды — босаған уақыт тереңдікке жұмсалады.
+    const lmp = depth === 1 && beta - alpha <= 1 ? 5 : 0;
     let best = -INF;
     let bestMove = moves[0];
     let flag = 1; // 1 = upper, 0 = exact, 2 = lower
     for (let i = 0; i < moves.length; i++) {
       const m = moves[i];
-      const c = cl(s);
-      mov(c, m);
+      // Тыныш па (бірден алатын пайдасы жоқ па) — жүріс жасалмай тұрып есептеледі.
+      const quiet = gainOf(s, m) === 0;
+      if (lmp && i >= lmp && m !== ttMove && quiet) continue;
+      snap(s);
+      mov(s, m);
+      const c = s;
       let v;
       if (i === 0) {
         v = -negamax(c, depth - 1, -beta, -alpha, ply + 1);
@@ -460,7 +513,7 @@
         // Late move reduction: кейінгі тыныш жүрістер тайыз ізделеді,
         // альфадан асса — толық тереңдікпен қайта тексеріледі.
         let red = 0;
-        if (depth >= 3 && i >= 3 && m !== ttMove && gainOf(s, m) === 0) {
+        if (depth >= 3 && i >= 3 && m !== ttMove && quiet) {
           red = 1;
           if (i >= 6 && depth >= 5) red = 2;
         }
@@ -469,6 +522,7 @@
           v = -negamax(c, depth - 1, -beta, -alpha, ply + 1);
         }
       }
+      unsnap(s);
       if (stopped) return 0;
       if (v > best) {
         best = v;
@@ -493,7 +547,8 @@
         ks[1] = ks[0];
         ks[0] = bestMove;
       }
-      if (HIST[bestMove] < 1e6) HIST[bestMove] += depth * depth;
+      const hi = s.turn * 9 + bestMove;
+      if (HIST[hi] < 1e6) HIST[hi] += depth * depth;
     }
     return best;
   }
@@ -503,6 +558,7 @@
     nodes = 0;
     stopped = false;
     deadline = now() + (ms || 900);
+    SPN = 0;
     const moves = legal(s);
     const out = [];
     if (!moves.length) return out;
@@ -567,6 +623,7 @@
     stopped = false;
     lastDepth = 0;
     deadline = t0 + Math.max(60, ms | 0);
+    SPN = 0;
     KILL.length = 0;
     HIST = new Int32Array(18);
     if (TT.size > 250000) TT.clear();
