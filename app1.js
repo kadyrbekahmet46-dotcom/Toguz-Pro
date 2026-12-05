@@ -89,12 +89,17 @@ function show(){if(mode==='tr')return showTr();
  else{lastF=-1;board(init(),false);$('stt').textContent='Партияны талдаңыз, тақта осында ашылады.';$('inf').innerHTML='';$('res').innerHTML=''}}
 $('bd').onclick=async e=>{const b=e.target.closest('.pit');if(!b||mode==='an'||busy||g.over||g.turn!==me||(mode==='on'&&(seat<0||MST!=='playing')))return;
  const i=+b.dataset.i;hist.push(i+1);setLM(g,i);mov(g,i);src='';if(mode==='on'){sendMv();return show()}if(g.over)return show();if(mode==='play')clkAfterMove(me);await bot()};
-async function bot(){busy=true;if(CK&&!g.over&&CK.run<0)clkStart(g.turn);show();await tick();let pk=null;const fst=mode!=='on'&&!hist.length;if(fst)pk=Math.random()<.5?3:6;
+async function bot(){busy=true;if(CK&&!g.over&&CK.run<0)clkStart(g.turn);show();await tick();let pk=null;const fst=mode!=='on'&&!hist.length;
  const gg=g,mm=mode;
  if(FORCE&&hist.length<FORCE.length&&g.turn!==me){const p=FORCE[hist.length]-1;if(legal(g).includes(p))pk=p}
+ // Кітап бірінші жүрістен бастап қолданылады: үйретілген ойынның бастапқы
+ // жүрісі кездейсоқ «4 немесе 7»-ге ауыстырылмайды. Кездейсоқ бастама тек
+ // кітапта бұл позиция болмағанда ғана алынады.
  const B=cp?P[cp]&&P[cp].b[key(g)]:BK.b[key(g)]||SH.b[key(g)];
+ let fromBook=false;
  if(pk==null&&B){const e=Object.entries(B).filter(([i])=>g.p[g.turn*9+ +i-1]>0),t=e.reduce((a,x)=>a+x[1],0);
-  if(t){let r=Math.random()*t;for(const x of e){r-=x[1];if(r<=0){pk=+x[0]-1;break}}if(pk==null)pk=+e[0][0]-1;src=cp?`${esc(cp)} бұл позицияда ${t} рет ойнаған (оның ойындарынан).`:'Жүріс дебют кітапханасынан алынды.'}}
+  if(t){let r=Math.random()*t;for(const x of e){r-=x[1];if(r<=0){pk=+x[0]-1;break}}if(pk==null)pk=+e[0][0]-1;fromBook=true;src=cp?`${esc(cp)} бұл позицияда ${t} рет ойнаған (оның ойындарынан).`:'Жүріс үйретілген кітаптан алынды.'}}
+ if(pk==null&&fst)pk=Math.random()<.5?3:6;
  if(pk==null){const cf=LV[lvl]||LV[2],dp=cp?18:cf.d;let ms=cp?700:cf.ms;
   if(CK){const rem=CK.t[1-me];ms=Math.max(90,Math.min(ms,rem*0.4))}
   let sc=await thinkDeep(cl(g),ms,dp,pp=>{if(pp&&pp.d>1&&busy)$('stt').textContent=on()+' ойланып жатыр… тереңдік '+pp.d});
@@ -102,7 +107,7 @@ async function bot(){busy=true;if(CK&&!g.over&&CK.run<0)clkStart(g.turn);show();
   if(g.over||g!==gg||mode!==mm){busy=false;return}
   sc.sort((a,b)=>b.v-a.v);let c=sc[0];if(cp||lvl===0){const nr=sc.filter(x=>x.v>=sc[0].v-60);c=nr[Math.random()*nr.length|0]}pk=c.i;src=cp&&P[cp]?`Бұл позиция ${esc(cp)} ойындарында жоқ, қозғалтқыш ойнады.`:'';
   if(sc.depth)src+=(src?' ':'')+`Тереңдік: ${sc.depth}`+(sc.nodes?` · ${Math.round(sc.nodes/1000)} мың түйін`:'')+'.'}
- if(fst)src='Жаңа партия 4 немесе 7 отаудан басталады.';
+ if(fst&&!fromBook)src='Жаңа партия 4 немесе 7 отаудан басталады.';
  hist.push(pk+1);setLM(g,pk);mov(g,pk);busy=false;if(mode==='play'&&!g.over)clkAfterMove(1-me);show()}
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 function setMode(m){mode=m;['stt','bd','inf','res'].forEach(x=>$(x).hidden=false);document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
@@ -331,13 +336,17 @@ const IGM=$('igm');let IGRun=false;
 function igLearn(mv){const s=init(),seq=[];let cut=0;
  for(const p of mv){if(s.over||s.p[s.turn*9+p-1]<=0){cut=1;break}
   seq.push({k:key(s),p,t:s.turn,pos:cl(s)});mov(s,p-1)}
- if(!seq.length)return{mv:0,cut:1};
- const w=s.k[0]>s.k[1]?0:s.k[1]>s.k[0]?1:-1;
- if(w<0)return{mv:0,cut};
- let n=0;
- for(const x of seq){if(x.t!==w)continue;if(!goodMove(x.pos,x.p-1))continue;
-  const o=BK.b[x.k]||(BK.b[x.k]={});o[x.p]=(o[x.p]||0)+3;n++}
- BK.g++;return{mv:n,cut}}
+ if(!seq.length)return{mv:0,cut:1,w:0,b:0};
+ const end=s.k[0]>s.k[1]?0:s.k[1]>s.k[0]?1:-1;
+ // Нақты адам ойнаған жазба: екі жақтың да жүрістері үйретіледі, себебі бот
+ // қарсылас болып та сол ойынды қайталауы керек (бұрын тек жеңген жақ
+ // жазылып, бот екінші жақта ештеңе білмей «өз ойынын» ойнап жіберетін).
+ // Қозғалтқыш «дұрыс» деген жүріске салмақ 3, қалғанына 1; жеңген жаққа +1.
+ let w=0,b=0;
+ for(const x of seq){const o=BK.b[x.k]||(BK.b[x.k]={});
+  o[x.p]=(o[x.p]||0)+(goodMove(x.pos,x.p-1)?3:1)+(end===x.t?1:0);
+  x.t?b++:w++}
+ BK.g++;return{mv:w+b,cut,w,b}}
 /* Суреттерді OCR-ға дайындау: HEIC/HEIF-ті JPEG-ке айналдырып,
    өте үлкен фотоларды кішірейтеміз және EXIF бұрылысын түзетеміз.
    Сол себепті «File could not be read» қатесі шықпайды. */
@@ -434,9 +443,9 @@ if(IGM){
  $('iglb').onclick=()=>{
   let n=0;const t=String($('igt').value||'').split(/\r?\n/).map(l=>{const s=l.trim();
    if(/^\d{1,2}\s+\d{1,2}$/.test(s)){n++;return n+'. '+s}return l}).join('\n');
-  const gs=igGames(t);let games=0,mv=0,skip=0;
-  for(const gm of gs){games++;const rr=igLearn(gm);mv+=rr.mv;if(!rr.mv)skip++}
+  const gs=igGames(t);let games=0,mv=0,skip=0,sw=0,sb=0;
+  for(const gm of gs){games++;const rr=igLearn(gm);mv+=rr.mv;sw+=rr.w||0;sb+=rr.b||0;if(!rr.mv)skip++}
   bsv();openList();
-  $('igcs').textContent=games?('Үйренді: '+games+' партия, '+mv+' жүріс'+(skip?' ('+skip+' партия ережеге сай емес)':'')):'Партия табылмады — жазбаны тексеріңіз.'};
+  $('igcs').textContent=games?('Үйренді: '+games+' партия, '+mv+' жүріс (ақ '+sw+', қара '+sb+')'+(skip?' ('+skip+' партия ережеге сай емес)':'')):'Партия табылмады — жазбаны тексеріңіз.'};
  $('igcb').onclick=()=>{$('igc').style.display='none';$('igt').value='';$('igcs').textContent=''};
 }
