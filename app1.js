@@ -224,20 +224,36 @@ $('pa').onclick=()=>{const n=$('pn').value.trim().slice(0,30),sd=+$('ps').value,
  const pl=P[n]||(P[n]={g:0,b:{}});const{mv,cut}=learn(pl,gs,sd);
  sv();fillSel();$('sel').value=n;setMode('pl');$('pm').textContent=`${n}: ${gs.length} партия, ${mv} жүріс қосылды.`+(cut?` ${cut} партия ереже қатесінен ерте тоқтады.`:'')+' Енді ойнаңыз.';
  $('pn').value=$('pg').value=''};
-function learn(st,gs,sd,opt){let mv=0,cut=0;const book=st===BK||st===SH,qf=!!(book&&opt&&opt.q);
- for(const a of gs){let s=init(),e=[];for(const m of a){if(s.over||s.p[s.turn*9+m.p-1]<=0){cut++;break}if(book||sd===2||s.turn===sd)e.push([key(s),m.p,s.turn,m.ok!==false,qf?cl(s):null]);mov(s,m.p-1)}
+function learn(st,gs,sd,opt){let mv=0,cut=0,sk=0;const book=st===BK||st===SH,qf=!!(book&&opt&&opt.q),
+ // all — «Қозғалтқышқа ойын үйрету» / суреттен үйрету: нақты адам ойнаған жазба
+ // толық оқылады (екі жақ та, партия аяқталмаса да), ал дана жүрістер өткізіледі.
+ all=!!(book&&opt&&opt.all);
+ for(const a of gs){let s=init(),e=[];
+  for(const m of a){if(s.over||s.p[s.turn*9+m.p-1]<=0){if(all&&!s.over){sk++;continue}cut++;break}
+   if(book||sd===2||s.turn===sd)e.push([key(s),m.p,s.turn,m.ok!==false,all||qf?cl(s):null]);mov(s,m.p-1)}
  const w=s.over?(s.k[0]>s.k[1]?0:s.k[1]>s.k[0]?1:-1):-2;
- // Оқу қорына тек жеңіспен аяқталған партияның жеңген жағының жүрістері жазылады.
- // Ақ жеңсе — сол жүрістер ақ болып, қара жеңсе — қара болып ойналады (key ішінде кезек бар).
- // Талдауда немесе сапа сүзгісінде «дұрыс емес» деп танылған жүріс үйретілмейді.
- if(book&&w<0)continue;
+ // Оқу қорына, әдетте, тек жеңіспен аяқталған партияның жеңген жағының жүрістері жазылады.
+ // Ал «бәрін оқу» режимінде (all) екі жақ та жазылады: бот қарсылас болып та сол
+ // жазбаны ойнауы керек, ал жазба ортасында бір цифр қате болса — тоқтамай, қалғаны оқылады.
+ if(book&&!all&&w<0)continue;
  st.g++;
- for(const[k,p,t,ok,pos]of e){if(book&&t!==w)continue;if(book&&!ok)continue;if(qf&&pos&&!goodMove(pos,p-1))continue;const o=st.b[k]||(st.b[k]={});o[p]=(o[p]||0)+(book?3:1);mv++}}return{mv,cut}}
+ for(const[k,p,t,ok,pos]of e){if(book&&!all&&t!==w)continue;if(book&&!all&&!ok)continue;
+  const good=all?(!pos||goodMove(pos,p-1)):true;
+  if(!all&&qf&&pos&&!goodMove(pos,p-1))continue;const o=st.b[k]||(st.b[k]={});
+  o[p]=(o[p]||0)+(all?(good?3:1)+(w===t?1:0):(book?3:1));mv++}}return{mv,cut,sk}}
 // Жүріс статикалық баға бойынша үздік бағадан 160 сантиқазаннан артық жоғалтпаса — «дұрыс».
 // root() бағасы жүріс жасайтын жақтың көзімен келеді, сондықтан айналдыру қажет емес.
 function goodMove(s,i){const sc=root(s,1);if(!sc.length)return true;const p=sc.find(x=>x.i===i);return !p||sc[0].v-p.v<=160}
-$('ba').onclick=()=>{const gs=$('bg').value.split(/\n\s*\n/).map(parse).filter(a=>a.length);if(!gs.length){$('bm').textContent='Партия жазыңыз.';return}
- const r=learn(BK,gs,2,{q:1});bsv();Promise.all(gs.map(a=>sbPush(a.map(m=>m.p).join('')))).then(rs=>{$('bm').textContent+=' Дерекқор: '+(rs.every(x=>x==='ok')?'жіберілді (мақұлдауды күтеді).':rs.find(x=>x!=='ok'))});$('bm').textContent=`${gs.length} партия, ${r.mv} жүріс үйренді.`+(r.cut?` ${r.cut} партия ереже қатесінен ерте тоқтады.`:'');$('bg').value=''};
+$('ba').onclick=()=>{const raw=$('bg').value;if(!raw.trim()){$('bm').textContent='Партия жазыңыз.';return}
+ // Алдымен жай жүрістер тізімін оқимыз; болмаса (бағанды кесте, нөмірлер, әріптер)
+ // суретті оқитын сол igGames пасерін қолданамыз — сонда батырма да жұмыс істейді.
+ let gs=raw.split(/\n\s*\n/).map(parse).filter(a=>a.length);
+ if(!gs.length)gs=igGames(raw).map(a=>a.map(p=>({p}))).filter(a=>a.length);
+ if(!gs.length){$('bm').textContent='Жүрістер табылмады: 1–9 аралығындағы отау нөмірлерін жазыңыз (мыс. «76 90»).';return}
+ const r=learn(BK,gs,2,{q:1,all:1});bsv();Promise.all(gs.map(a=>sbPush(a.map(m=>m.p).join('')))).then(rs=>{$('bm').textContent+=' Дерекқор: '+(rs.every(x=>x==='ok')?'жіберілді (мақұлдауды күтеді).':rs.find(x=>x!=='ok'))});
+ $('bm').textContent=(r.mv?`${gs.length} партия, ${r.mv} жүріс үйренді (екі жақ та).`:`Жүріс үйренбеді: жазбада 1–9 аралығындағы отау нөмірлері бар ма, тексеріңіз.`)
+ +(r.sk?` ${r.sk} жүріс ережеге сай болмағандықтан өткізілді (жазбадағы қате цифр немесе үзіліс).`:'')
+ +(r.cut?` ${r.cut} партия партия аяқталған жерден кейін тоқтады.`:'')+' Бот енді осы жүрістерді ойнайды.';$('bg').value=''};
 (function(){const s=$('tsp');if(s&&s.options){const mp={'40':'150','120':'400','300':'1000'};Array.from(s.options).forEach(o=>{if(mp[o.value])o.value=mp[o.value]});s.value='400'}})();
 
 // Талдау нәтижесін дебют қорына қосу: тек жеңген жақтың дұрыс жүрістері.
@@ -334,7 +350,10 @@ const IGM=$('igm');let IGRun=false;
 /* Суреттегі жазба толық болмауы мүмкін (кесте жалғасады). Сондықтан
    ережеге сай ойналған жазбадан алда тұрған жақтың дұрыс жүрістерін аламыз. */
 function igLearn(mv){const s=init(),seq=[];let cut=0;
- for(const p of mv){if(s.over||s.p[s.turn*9+p-1]<=0){cut=1;break}
+ for(const p of mv){if(s.over)break;
+  // Жазба ортасында қате цифр кездессе, бүкіл жазбаны тастамаймыз: сол жүрісті
+  // өткізіп, жазба жазылған жерге дейін оқимыз (cut — өткізілген жүріс саны).
+  if(s.p[s.turn*9+p-1]<=0){cut++;continue}
   seq.push({k:key(s),p,t:s.turn,pos:cl(s)});mov(s,p-1)}
  if(!seq.length)return{mv:0,cut:1,w:0,b:0};
  const end=s.k[0]>s.k[1]?0:s.k[1]>s.k[0]?1:-1;
@@ -443,9 +462,9 @@ if(IGM){
  $('iglb').onclick=()=>{
   let n=0;const t=String($('igt').value||'').split(/\r?\n/).map(l=>{const s=l.trim();
    if(/^\d{1,2}\s+\d{1,2}$/.test(s)){n++;return n+'. '+s}return l}).join('\n');
-  const gs=igGames(t);let games=0,mv=0,skip=0,sw=0,sb=0;
-  for(const gm of gs){games++;const rr=igLearn(gm);mv+=rr.mv;sw+=rr.w||0;sb+=rr.b||0;if(!rr.mv)skip++}
+  const gs=igGames(t);let games=0,mv=0,skip=0,sw=0,sb=0,sc=0;
+  for(const gm of gs){games++;const rr=igLearn(gm);mv+=rr.mv;sw+=rr.w||0;sb+=rr.b||0;sc+=rr.cut||0;if(!rr.mv)skip++}
   bsv();openList();
-  $('igcs').textContent=games?('Үйренді: '+games+' партия, '+mv+' жүріс (ақ '+sw+', қара '+sb+')'+(skip?' ('+skip+' партия ережеге сай емес)':'')):'Партия табылмады — жазбаны тексеріңіз.'};
+  $('igcs').textContent=games?('Үйренді: '+games+' партия, '+mv+' жүріс (ақ '+sw+', қара '+sb+')'+(sc?' · жазбадағы ережеге сай емес '+sc+' жүріс өткізілді':'')+(skip?' · '+skip+' партия қабылданбады':'')):'Партия табылмады — жазбаны тексеріңіз.'};
  $('igcb').onclick=()=>{$('igc').style.display='none';$('igt').value='';$('igcs').textContent=''};
 }
