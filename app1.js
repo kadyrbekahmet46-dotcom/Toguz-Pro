@@ -184,7 +184,7 @@ if(TXF)TXF.onchange=e=>{const fs=Array.from(e.target.files||[]);if(!fs.length)re
   for(const f of fs){try{const r=learnTxt(await f.text());games+=r.games;mv+=r.mv;sw+=r.sw;sb+=r.sb;sc+=r.sc;skip+=r.skip}catch(err){fail.push(f.name)}}
   $('txst').textContent=(games?`Үйренді: ${fs.length-fail.length} файл, ${games} партия, ${mv} жүріс (ақ ${sw}, қара ${sb})`:'Партия табылмады — файлды тексеріңіз.')
    +(sc?' · жазбадағы ережеге сай емес '+sc+' жүріс өткізілді':'')
-   +(skip?' · '+skip+' партия қабылданбады':'')+(fail.length?' · ашылмаған файл: '+fail.join(', '):'');
+   +(skip?' · '+skip+' партия қабылданбады':'')+(games?' · дебют тізімі жаңарды («Жаңа дебюттер»)':'')+(fail.length?' · ашылмаған файл: '+fail.join(', '):'');
   TXF.value=''})()};
 
 function parse(t){const out=[];for(const ln of t.split(/\n/)){if(/[^\d\s.,;)xX×-]/.test(ln))continue;let tk=ln.replace(/[,;]/g,' ').trim().split(/\s+/).filter(Boolean);
@@ -287,19 +287,26 @@ function learnA(){if(!A||!A.pl.length)return;const pl=A.pl,l=$('lan');
  const r=learn(BK,[pl.map((x,k)=>({p:x.i,ok:good.has(k)}))],w,{q:1});
  bsv();if(l)l.textContent=r.mv+' дұрыс жүріс дебют қорына қосылды. Бот енді осы дебютті ойнайды.';openList()}
 
-// Оқу қорынан дебют жолдарын іздеу: кітаптағы ең жиі бастамалар.
-function openList(){bookNote();if(!$('opn'))return;const found=[];let budget=900;
- function dfs(s,line,sc,d){if(budget--<0||found.length>200)return;const b=BK.b[key(s)];if(!b)return;
-  const e=Object.entries(b).filter(x=>s.p[s.turn*9+ +x[0]-1]>0).sort((a,c)=>c[1]-a[1]).slice(0,3);
-  for(const x of e){const pit=+x[0]-1,q=Math.min(sc,x[1]),c=cl(s);mov(c,pit);
-   if(d+1>=5)found.push({line:line.concat(pit+1),sc:q});else dfs(c,line.concat(pit+1),q,d+1)}}
+// Оқу қорынан дебют жолдарын іздеу: кітаптағы жолдар ойынның соңына дейін.
+// Жол кітап бітетін жерде (не ойын аяқталғанда) тоқтайды, сондықтан
+// «Ойнау» басқанда бот үйретілген партияны соңына дейін ойнайды.
+function openList(){bookNote();if(!$('opn'))return;const found=[];let budget=6000;
+ function dfs(s,line,sc,d){if(budget--<0||found.length>=40||d>300)return;
+  const b=BK.b[key(s)];
+  const e=b?Object.entries(b).filter(x=>s.p[s.turn*9+ +x[0]-1]>0).sort((a,c)=>c[1]-a[1]).slice(0,2):[];
+  if(!e.length){if(line.length>=2)found.push({line,sc});return}
+  for(const x of e){const pit=+x[0]-1,q=Math.min(sc,x[1]),c=cl(s);mov(c,pit);dfs(c,line.concat(pit+1),q,d+1)}}
  dfs(init(),[],1e9,0);
- found.sort((a,b)=>b.sc-a.sc);
+ // Салмақ бойынша: сенімді әрі ұзын жолдар алда. Салмағы 1 жүріс те
+ // көрсетіледі — .txt файлдан үйренген партия тізімге толық түседі.
+ found.sort((a,b)=>b.sc-a.sc||b.line.length-a.line.length);
  const seen=new Set(),list=[];
- for(const x of found){const k=x.line.join(' ');if(x.sc<2||seen.has(k))continue;seen.add(k);list.push(x);if(list.length>=5)break}
+ for(const x of found){const k=x.line.join(' ');if(seen.has(k))continue;seen.add(k);list.push(x);if(list.length>=5)break}
  OPENS=list;
- $('opn').innerHTML=list.length?list.map((x,k)=>'<div class="mv"><span>'+(k+1)+'.</span><span>'+x.line.join(' ')+'</span><small>'+x.sc+' рет</small><button class="btn g" style="padding:4px 10px" onclick="playLine('+k+')">Ойнау</button></div>').join(''):'<div class="note">Әзірге дебют жоқ. Талдаудан «Дебют ретінде үйрету» бассаңыз немесе .txt файл/суреттен үйретсеңіз, осында пайда болады.</div>'}
-function playLine(k){const x=OPENS[k];if(!x)return;FORCE=x.line.slice();setMode('play');me=+$('ec').value;g=init();hist=[];busy=false;lastF=-1;src='Дебют: '+x.line.join(' ')+'. Бот осылай бастайды.';if(me===1)bot();else show()}
+ $('opn').innerHTML=list.length?list.map((x,k)=>{const sh=x.line.slice(0,12).join(' ')+(x.line.length>12?' …':'');
+  return '<div class="mv"><span>'+(k+1)+'.</span><span>'+sh+'</span><small>'+x.line.length+' жүріс · '+x.sc+' рет</small><button class="btn g" style="padding:4px 10px" onclick="playLine('+k+')">Ойнау</button></div>'}).join(''):'<div class="note">Әзірге дебют жоқ. Талдаудан «Дебют ретінде үйрету» бассаңыз немесе .txt файл/суреттен үйретсеңіз, осында пайда болады.</div>'}
+// «Ойнау»: бот үйретілген жолды ойынның соңына дейін ұстайды (FORCE — бүкіл жол).
+function playLine(k){const x=OPENS[k];if(!x)return;FORCE=x.line.slice();setMode('play');me=+$('ec').value;src='Дебют: '+x.line.length+' жүріс — бот кітапты соңына дейін ойнайды.';if(!busy)show()}
 // book.json (10 агент жинаған қор) қосу
 const BKJ=$('bkj');
 if(BKJ)BKJ.onchange=e=>{const f=e.target.files[0];if(!f)return;
