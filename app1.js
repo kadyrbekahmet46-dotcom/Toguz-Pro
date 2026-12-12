@@ -172,19 +172,54 @@ function txtGames(text){const out=[];let block=[];
    block.push(+t[0])}
  }
  flush();return out}
-function learnTxt(text){const gs=txtGames(text);let mv=0,sw=0,sb=0,sc=0,skip=0;
- for(const gm of gs){const rr=igLearn(gm);mv+=rr.mv;sw+=rr.w||0;sb+=rr.b||0;sc+=rr.cut||0;if(!rr.mv)skip++}
+/* Дебюттерді Supabase-қа сақтау. Үйретілген партия жолы `games` кестесіне
+   цифрлар қатарымен («434467…») жазылады. Сайт ашылғанда сол жолдардың
+   басы (дебют бөлігі) қайта оқылып, оқу қорына қосылады — бот оларды
+   «Жаңа дебюттер» тізімінде ұсынып, дебют ретінде ойнай алады. */
+const SBU='https://iygzrmtafvkggtcnkybo.supabase.co',SBK='sb_publishable_93C21ltcbaPoWGcTKM02cg_Fy9hm0qG';
+const sbdh=()=>({apikey:SBK,'Content-Type':'application/json'});
+let DBS=[];
+async function sbSaveDebut(lines){if(!SBU||!lines||!lines.length)return {ok:0,msg:''};
+ let ok=0,err='';
+ for(const l of lines.slice(0,10)){if(!l||l.length<4)continue;
+  try{const r=await fetch(SBU+'/rest/v1/debuts',{method:'POST',headers:{...sbdh(),Prefer:'return=minimal'},body:JSON.stringify({moves:l.join('')})});
+   if(r.ok)ok++;else{err=r.status+' '+(await r.text()).slice(0,80);break}
+  }catch(e){err='желі: '+e.message;break}}
+ return {ok,msg:ok?ok+' дебют Supabase-қа сақталды (келесі ашқанда дебют тізімінде тұрады)':'Supabase-қа сақталмады'+(err?' ('+err+')':'')}}
+/* Сақталған дебюттерді қайта оқу: тек алғашқы DB_MOVE жүрісі кітапқа
+   қосылады (қозғалтқыш бағасыз, салмағы 1) — бет тез ашылады. */
+async function sbLoadDebut(){if(!SBU)return 0;const DB_MOVE=36,DB_MAX=40;
+ let last=0;try{last=+localStorage.getItem('jq_sbn')||0}catch(e){}
+ try{const r=await fetch(SBU+'/rest/v1/debuts?select=id,moves&id=gt.'+last+'&order=id.asc&limit='+DB_MAX,{headers:sbdh()});
+  const a=await r.json();if(!Array.isArray(a)||!a.length)return 0;
+  let n=0,top=last;
+  for(const x of a){if(x.id>top)top=x.id;
+   const mv=String(x.moves||'').split('').map(Number).filter(p=>p>=1&&p<=9);
+   if(mv.length<4)continue;
+   DBS.push(mv);
+   const s=init(),seq=[];
+   for(const p of mv.slice(0,DB_MOVE)){if(s.over)break;if(s.p[s.turn*9+p-1]<=0)break;seq.push([key(s),p]);mov(s,p-1)}
+   if(seq.length<4)continue;
+   for(const[k,p]of seq){const o=BK.b[k]||(BK.b[k]={});o[p]=(o[p]||0)+1;n++}
+   BK.g++}
+  try{localStorage.setItem('jq_sbn',String(top))}catch(e){}
+  openList();if(n){bsv();bookNote()}
+  return n}catch(e){return 0}}
+function learnTxt(text){const gs=txtGames(text);let mv=0,sw=0,sb=0,sc=0,skip=0;const lines=[];
+ for(const gm of gs){const rr=igLearn(gm);mv+=rr.mv;sw+=rr.w||0;sb+=rr.b||0;sc+=rr.cut||0;if(!rr.mv)skip++;else lines.push(gm)}
  bsv();openList();bookNote();
- return{games:gs.length,mv,sw,sb,sc,skip}}
+ return{games:gs.length,mv,sw,sb,sc,skip,lines}}
 $('tcl').onclick=()=>{BK={g:0,b:{},v:BKV};bsv();openList();bookNote();const el=$('txst');if(el)el.textContent='Оқу қоры тазаланды.'};
 const TXF=$('txf');
 if(TXF)TXF.onchange=e=>{const fs=Array.from(e.target.files||[]);if(!fs.length)return;
  $('txq').textContent=fs.length+' файл таңдалды';$('txst').textContent='Оқылуда…';
- (async()=>{let games=0,mv=0,sw=0,sb=0,sc=0,skip=0;const fail=[];
-  for(const f of fs){try{const r=learnTxt(await f.text());games+=r.games;mv+=r.mv;sw+=r.sw;sb+=r.sb;sc+=r.sc;skip+=r.skip}catch(err){fail.push(f.name)}}
+ (async()=>{let games=0,mv=0,sw=0,sb=0,sc=0,skip=0;const fail=[],lines=[];
+  for(const f of fs){try{const r=learnTxt(await f.text());games+=r.games;mv+=r.mv;sw+=r.sw;sb+=r.sb;sc+=r.sc;skip+=r.skip;lines.push(...r.lines)}catch(err){fail.push(f.name)}}
   $('txst').textContent=(games?`Үйренді: ${fs.length-fail.length} файл, ${games} партия, ${mv} жүріс (ақ ${sw}, қара ${sb})`:'Партия табылмады — файлды тексеріңіз.')
    +(sc?' · жазбадағы ережеге сай емес '+sc+' жүріс өткізілді':'')
    +(skip?' · '+skip+' партия қабылданбады':'')+(games?' · дебют тізімі жаңарды («Жаңа дебюттер»)':'')+(fail.length?' · ашылмаған файл: '+fail.join(', '):'');
+  if(lines.length){$('txst').textContent+=' · сақталуда…';
+   const r=await sbSaveDebut(lines);$('txst').textContent+=' · '+r.msg}
   TXF.value=''})()};
 
 function parse(t){const out=[];for(const ln of t.split(/\n/)){if(/[^\d\s.,;)xX×-]/.test(ln))continue;let tk=ln.replace(/[,;]/g,' ').trim().split(/\s+/).filter(Boolean);
@@ -285,26 +320,35 @@ function learnA(){if(!A||!A.pl.length)return;const pl=A.pl,l=$('lan');
  pl.forEach((x,k)=>{if(x.who===w&&x.q<=4&&!x.bad)good.add(k)});
  if(!good.size){if(l)l.textContent='Дұрыс жүрістер табылмады.';return}
  const r=learn(BK,[pl.map((x,k)=>({p:x.i,ok:good.has(k)}))],w,{q:1});
- bsv();if(l)l.textContent=r.mv+' дұрыс жүріс дебют қорына қосылды. Бот енді осы дебютті ойнайды.';openList()}
+ bsv();openList();if(l)l.textContent=r.mv+' дұрыс жүріс дебют қорына қосылды. Бот енді осы дебютті ойнайды.';
+ sbSaveDebut([pl.map(x=>x.i)]).then(s=>{if(l&&s.ok)l.textContent+=' '+s.msg})}
 
 // Оқу қорынан дебют жолдарын іздеу: кітаптағы жолдар ойынның соңына дейін.
 // Жол кітап бітетін жерде (не ойын аяқталғанда) тоқтайды, сондықтан
 // «Ойнау» басқанда бот үйретілген партияны соңына дейін ойнайды.
 function openList(){bookNote();if(!$('opn'))return;const found=[];let budget=6000;
- function dfs(s,line,sc,d){if(budget--<0||found.length>=40||d>300)return;
+ // Барлық кітап жүрісі тармақталады: бір позицияда 3+ үйретілген жүріс болса да
+ // әр партия өз жолымен тізімге түседі (бұрын тек 2 тармақ ашылған).
+ function dfs(s,line,sc,d){if(budget--<0||found.length>=80||d>400)return;
   const b=BK.b[key(s)];
-  const e=b?Object.entries(b).filter(x=>s.p[s.turn*9+ +x[0]-1]>0).sort((a,c)=>c[1]-a[1]).slice(0,2):[];
+  const e=b?Object.entries(b).filter(x=>s.p[s.turn*9+ +x[0]-1]>0).sort((a,c)=>c[1]-a[1]).slice(0,9):[];
   if(!e.length){if(line.length>=2)found.push({line,sc});return}
   for(const x of e){const pit=+x[0]-1,q=Math.min(sc,x[1]),c=cl(s);mov(c,pit);dfs(c,line.concat(pit+1),q,d+1)}}
  dfs(init(),[],1e9,0);
  // Салмақ бойынша: сенімді әрі ұзын жолдар алда. Салмағы 1 жүріс те
  // көрсетіледі — .txt файлдан үйренген партия тізімге толық түседі.
- found.sort((a,b)=>b.sc-a.sc||b.line.length-a.line.length);
+ // Толық жолдар алда тұрады: .txt-тен үйретілген партия тізімде соңына
+ // дейінгі жүрісімен көрінеді. Supabase-тағы сақталған дебюттер де қосылады.
+ found.sort((a,b)=>b.line.length-a.line.length||b.sc-a.sc);
  const seen=new Set(),list=[];
- for(const x of found){const k=x.line.join(' ');if(seen.has(k))continue;seen.add(k);list.push(x);if(list.length>=5)break}
- OPENS=list;
- $('opn').innerHTML=list.length?list.map((x,k)=>{const sh=x.line.slice(0,12).join(' ')+(x.line.length>12?' …':'');
-  return '<div class="mv"><span>'+(k+1)+'.</span><span>'+sh+'</span><small>'+x.line.length+' жүріс · '+x.sc+' рет</small><button class="btn g" style="padding:4px 10px" onclick="playLine('+k+')">Ойнау</button></div>'}).join(''):'<div class="note">Әзірге дебют жоқ. Талдаудан «Дебют ретінде үйрету» бассаңыз немесе .txt файл/суреттен үйретсеңіз, осында пайда болады.</div>'}
+ for(const x of found){const k=x.line.join(' ');
+  if(DBS.some(d=>d.join(' ').startsWith(k)))continue;   // сақталған дебюттің қысқа үзіндісі
+  if(seen.has(k))continue;seen.add(k);list.push(x)}
+ for(const d of DBS){const k=d.join(' ');if(seen.has(k))continue;seen.add(k);list.push({line:d,sc:1,db:1})}
+ list.sort((a,b)=>b.line.length-a.line.length||b.sc-a.sc);
+ OPENS=list.slice(0,10);
+ $('opn').innerHTML=OPENS.length?OPENS.map((x,k)=>{const sh=x.line.slice(0,12).join(' ')+(x.line.length>12?' …':'');
+  return '<div class="mv"><span>'+(k+1)+'.</span><span>'+sh+'</span><small>'+x.line.length+' жүріс · '+(x.db?'Supabase':x.sc+' рет')+'</small><button class="btn g" style="padding:4px 10px" onclick="playLine('+k+')">Ойнау</button></div>'}).join(''):'<div class="note">Әзірге дебют жоқ. Талдаудан «Дебют ретінде үйрету» бассаңыз немесе .txt файл/суреттен үйретсеңіз, осында пайда болады.</div>'}
 // «Ойнау»: бот үйретілген жолды ойынның соңына дейін ұстайды (FORCE — бүкіл жол).
 function playLine(k){const x=OPENS[k];if(!x)return;FORCE=x.line.slice();setMode('play');me=+$('ec').value;src='Дебют: '+x.line.length+' жүріс — бот кітапты соңына дейін ойнайды.';if(!busy)show()}
 // book.json (10 агент жинаған қор) қосу
@@ -321,6 +365,7 @@ if(BKJ)BKJ.onchange=e=>{const f=e.target.files[0];if(!f)return;
  }catch(err){$('bkm').textContent='Қате: '+err.message}})};
 
 openList();
+sbLoadDebut();
 
 /* ---------------- Суреттен үйрету (сурет санына шектеу жоқ) ----------------
    Суреттер браузерде OCR-мен (tesseract.js) оқылады, жазба жүрістерге айналып,
