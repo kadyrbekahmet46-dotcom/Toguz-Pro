@@ -47,7 +47,7 @@
   </section>
 
   <div id="app" hidden>
-    <div class="tabs"><button data-m="an">Талдау</button><button data-m="play" class="on">Бот</button><button data-m="pl">Ойыншы</button><button data-m="tr">Үйрету</button><button data-m="on">Онлайн</button></div>
+    <div class="tabs"><button data-m="an">Талдау</button><button data-m="play" class="on">Бот</button><button data-m="pl">Ойыншы</button><button data-m="on">Онлайн</button></div>
 
     <div class="cols">
       <div class="col-main">
@@ -78,6 +78,16 @@
               <textarea id="igt" rows="10" style="width:100%;box-sizing:border-box;margin-top:8px;padding:8px;font-family:ui-monospace,monospace;font-size:13px;border:1px solid #d9d9e0;border-radius:10px"></textarea>
               <div class="row" style="margin-top:8px"><button class="btn" id="iglb">Осы жазбадан үйрету</button><button class="btn g" id="igcb">Жабу</button><span class="note" id="igcs"></span></div>
             </div>
+            <div class="secTitle" style="margin-top:16px">.txt файлдан үйрету</div>
+            <div class="note">Партия жазбалары бар .txt файлдарды таңдаңыз (PlayOK жазбасы да жарайды: «1. 43(10) 87 2. 67(20) 44X …»). Бот әр жүрісті оқып, оқу қорына қосады. Файл санына шектеу жоқ. Үйретілген позицияда бот кітаптағы жүрістердің ең жақсысын ойнайды. Шектеу жоқ: кітапта жүріс болса, бот соны ойнайды.</div>
+            <div class="row"><label class="btn" style="cursor:pointer">.txt файл таңдау<input type="file" id="txf" accept=".txt,text/plain" multiple hidden></label><span class="note" id="txq"></span></div>
+            <div class="note" id="txst"></div>
+            <div class="secTitle" style="margin-top:16px">Оқу қоры</div>
+            <div class="note" id="bkn"></div>
+            <div class="row"><button class="btn g" id="tcl">Үйренген жүрістерді тазалау</button><label class="btn g" style="cursor:pointer">book.json қосу<input type="file" id="bkj" accept=".json,application/json" hidden></label><span class="note" id="bkm"></span></div>
+            <div class="secTitle" style="margin-top:16px">Жаңа дебюттер</div>
+            <div class="note">Оқу қорынан табылған бастамалар. «Ойнау» — бот осылай бастайды.</div>
+            <div id="opn"></div>
           </div>
         </div>
 
@@ -88,19 +98,6 @@
           <textarea id="pg" placeholder="Оның партияларын қойыңыз. Партияларды бос жолмен бөліңіз."></textarea>
           <div class="row"><button class="btn" id="pa">Сақтау</button></div></details>
           <div class="note" id="pm"></div>
-        </div>
-
-        <div class="panel" id="trp" hidden>
-          <div class="row"><select id="tgm" class="in"><option value="10">10 партия</option><option value="30" selected>30 партия</option><option value="100">100 партия</option><option value="300">300 партия</option><option value="1000">1000 партия</option></select><select id="tsp" class="in"><option value="1500">Ойланып (1,5 с)</option><option value="3000" selected>Терең (3 с)</option><option value="8000">Өте терең (8 с)</option></select><button class="btn" id="tb3">Бастау</button><button class="btn g" id="ts3">Тоқтату</button></div>
-          <div class="row"><label class="note"><input type="checkbox" id="tfb" checked> Тақтаны көрсетпей, жылдам ойнату (тек прогресс көрінеді)</label></div>
-          <div class="note" id="tm">Екі бот бір-бірімен ойнайды, әр жүрісті таңдалған уақыт бойы шынымен ойланып жасайды (іздеу бөлек ағында жүреді, бет қатпайды). Ұзақ ойлау — партия да ұзағырақ, бірақ жүрістер сапалы болады. Оқу қорына тек жеңіспен аяқталған партиялардың жеңген жағының жүрістері жазылады: қара жеңсе — сол жүрістер қара болып, ақ жеңсе — ақ болып ойналады. Сондықтан «Бот» режиміндегі қарсылас уақыт өте күшейеді.</div>
-          <div class="bar"><div id="tbar" style="width:0%"></div></div>
-          <div class="row"><label class="note"><input type="checkbox" id="tup" checked> Үйренген партияларды ортақ қорға жіберу (сіз рұқсат бергеннен кейін)</label></div>
-          <div class="row"><button class="btn g" id="tcl">Үйренген жүрістерді тазалау</button></div>
-          <div class="secTitle" style="margin-top:16px">Жаңа дебюттер</div>
-          <div class="note">Оқу қорынан табылған алғашқы жүрістер. «Ойнау» — бот қарсылас осылай бастайды.</div>
-          <div id="opn"></div>
-          <div class="row" style="margin-top:8px"><label class="btn g" style="cursor:pointer">book.json қосу<input type="file" id="bkj" accept=".json,application/json" hidden></label><span class="note" id="bkm"></span></div>
         </div>
 
         <div class="panel" id="po" hidden>
