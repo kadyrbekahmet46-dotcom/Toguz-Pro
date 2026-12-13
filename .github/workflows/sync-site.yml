@@ -1,25 +1,25 @@
 name: sync-site
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
+    paths:
+      - ".github/workflows/sync-site.yml"
 permissions:
   contents: write
 jobs:
   sync:
-    if: "!contains(github.event.head_commit.message, '[sync]')"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: pull deployed files
+      - name: Сайттан файлдарды алу
         run: |
-          for f in index.html app1.js app2.js engine.js c.css; do
-            curl -fsSL "https://site-b7ychk.freebuff.site/$f" -o "$f"
-          done
-      - name: commit
+          curl -sS --compressed https://site-b7ychk.freebuff.site/app1.js -o app1.js
+          curl -sS --compressed https://site-b7ychk.freebuff.site/ -o index.html
+          wc -c app1.js index.html
+      - name: Коммит
         run: |
-          git config user.name "sync-bot"
-          git config user.email "sync-bot@users.noreply.github.com"
-          git add -A
-          git diff --cached --quiet || git commit -m "[sync] deployed site"
+          git config user.name "site-sync"
+          git config user.email "site-sync@users.noreply.github.com"
+          git add app1.js index.html
+          git diff --cached --quiet && echo "өзгеріс жоқ" && exit 0
+          git commit -m "[sync] deployed site"
           git push
