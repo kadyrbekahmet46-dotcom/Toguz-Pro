@@ -61,6 +61,7 @@
         <div id="ppl">
           <div class="panel">
             <div class="row"><select id="ec" class="in"><option value="0">Ақ (1-ші)</option><option value="1">Қара (2-ші)</option></select><select id="tc" class="in" title="Уақыт бақылауы"><option value="">Уақытсыз</option><optgroup label="Бюллет"><option value="1+0">1 мин</option></optgroup><optgroup label="Блиц"><option value="3+0">3 мин</option><option value="3+2">3 мин + 2 сек</option><option value="5+0">5 мин</option></optgroup><optgroup label="Рапид"><option value="10+0">10 мин</option><option value="10+5">10 мин + 5 сек</option><option value="15+10">15 мин + 10 сек</option></optgroup><optgroup label="Классика"><option value="30+0">30 мин</option><option value="30+20">30 мин + 20 сек</option></optgroup></select><button class="btn g" id="nw">Қайта бастау</button><button class="btn g" id="lv">Деңгей: Толық күш</button><button class="btn g" id="toan">Осы партияны талдау</button></div>
+            <div class="note" id="tcn"></div>
             <div class="pfStats" id="bst" style="margin-top:6px"></div>
             <div class="pfBar" id="bstBar" hidden>
               <div class="pfBarTop"><span>Ботқа қарсы жеңіс үлесі</span><span id="bstWr">0%</span></div>
@@ -86,7 +87,7 @@
             <div class="note" id="bkn"></div>
             <div class="row"><button class="btn g" id="tcl">Үйренген жүрістерді тазалау</button><label class="btn g" style="cursor:pointer">book.json қосу<input type="file" id="bkj" accept=".json,application/json" hidden></label><span class="note" id="bkm"></span></div>
             <div class="secTitle" style="margin-top:16px">Жаңа дебюттер</div>
-            <div class="note">Оқу қорынан табылған жолдар. «Ойнау» — бот осы жолды ойынның соңына дейін кітаптан ойнайды.</div>
+            <div class="note">Оқу қорынан табылған және Supabase-тан оқылған барлық дебют осында. «Ойнау» — бот осы жолды ойынның соңына дейін кітаптан ойнайды.</div>
             <div id="opn"></div>
           </div>
         </div>

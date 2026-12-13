@@ -32,7 +32,7 @@ function clkSetup(){clkStop();const v=mode==='play'&&$('tc')?$('tc').value:'';CK
  if(v){const p=v.split('+'),b=Math.max(1,+p[0]||3)*60000,i=Math.max(0,+p[1]||0)*1000;CK={base:b,inc:i,t:[b,b],run:-1,tid:0,n:0}}
  clkRender();
  // Сағат бірінші жүрістен (ақтың кезегінен) басталады: ойын басталысымен жүреді.
- if(CK&&!g.over)clkStart(g.turn)}
+ if(CK&&!g.over)clkStart(g.turn);tcNote()}
 function worker(){if(WK)return WK;try{
   const url=new URL('engine.js',location.href).href;
   const code='importScripts('+JSON.stringify(url)+');self.onmessage=function(ev){var d=ev.data,r=TZ.think(d.s,d.ms,d.d,function(p){self.postMessage({id:d.id,p:p})},d.ex);self.postMessage({id:d.id,r:{l:r,dp:r.depth,n:r.nodes,t:r.ms}})};';
@@ -107,7 +107,11 @@ function show(){
  else{lastF=-1;board(init(),false);$('stt').textContent='Партияны талдаңыз, тақта осында ашылады.';$('inf').innerHTML='';$('res').innerHTML=''}}
 $('bd').onclick=async e=>{const b=e.target.closest('.pit');if(!b||mode==='an'||busy||g.over||g.turn!==me||(mode==='on'&&(seat<0||MST!=='playing')))return;
  const i=+b.dataset.i;hist.push(i+1);setLM(g,i);mov(g,i);src='';if(mode==='on'){sendMv();return show()}if(g.over)return show();if(mode==='play')clkAfterMove(me);await bot()};
-async function bot(){busy=true;if(CK&&!g.over&&CK.run<0)clkStart(g.turn);show();await tick();let pk=null;const fst=mode!=='on'&&!hist.length;
+/* Уақыт бақылауына бейімделу: 0 — классика, 1 — рапид/блиц, 2 — бюллет.
+   Жылдам ойында бот дебютті кітаптан бірден алады да, аз ойланады:
+   сағатты ұзақ іздеуге жұмсамайды. */
+function tcFast(){if(!CK)return 0;const b=CK.base||0;return b<=3*60000?2:b<=10*60000?1:0}
+async function bot(){busy=true;if(CK&&!g.over&&CK.run<0)clkStart(g.turn);show();await tick();let pk=null;const fst=mode!=='on'&&!hist.length,TF=tcFast();
  const gg=g,mm=mode;
  if(FORCE&&hist.length<FORCE.length&&g.turn!==me){const p=FORCE[hist.length]-1;if(legal(g).includes(p))pk=p}
  // Кітап бірінші жүрістен бастап қолданылады: үйретілген ойынның бастапқы
@@ -119,11 +123,14 @@ async function bot(){busy=true;if(CK&&!g.over&&CK.run<0)clkStart(g.turn);show();
   if(t){
    // Ойыншының өз үлгісінде (cp) қозғалтқыш тексерілмейді: сол ойыншының
    // үйреншікті жүрістері қайталанады. Кітапты (BK) болса қозғалтқыш тексереді.
-   if(cp){let r=Math.random()*t;for(const x of e){r-=x[1];if(r<=0){pk=+x[0]-1;break}}if(pk==null)pk=+e[0][0]-1;fromBook=true;src=`${esc(cp)} бұл позицияда ${t} рет ойнаған (оның ойындарынан).`}
+   if(cp||(TF&&hist.length<40)){let r=Math.random()*t;for(const x of e){r-=x[1];if(r<=0){pk=+x[0]-1;break}}if(pk==null)pk=+e[0][0]-1;fromBook=true;
+    src=cp?`${esc(cp)} бұл позицияда ${t} рет ойнаған (оның ойындарынан).`:`${TF===2?'Бюллет':'Блиц'}: дебют кітаптан бірден ойналды (${hist.length+1}-жүріс).`}
    else bc=e.map(x=>({i:+x[0]-1,w:+x[1]}))}}
  if(pk==null&&!bc&&fst)pk=Math.random()<.5?3:6;
- if(pk==null){const cf=LV[lvl]||LV[2],dp=cp?18:cf.d;let ms=cp?700:cf.ms;
-  if(CK){const rem=CK.t[1-me];ms=Math.max(90,Math.min(ms,rem*0.4))}
+ if(pk==null){const cf=LV[lvl]||LV[2];let dp=cp?18:cf.d,ms=cp?700:cf.ms;
+  // Жылдам ойында тереңдік, уақыт және сағат үлесі азаяды: жүріс тез шығады.
+  if(TF){dp=Math.min(dp,TF===2?12:16);ms=Math.min(ms,TF===2?200:600)}
+  if(CK){const rem=CK.t[1-me];ms=Math.max(60,Math.min(ms,rem*(TF?0.08:0.4)))}
   let sc=await thinkDeep(cl(g),ms,dp,pp=>{if(pp&&pp.d>1&&busy)$('stt').textContent=on()+' ойланып жатыр… тереңдік '+pp.d+' · '+(pp.ms/1000).toFixed(2).replace('.',',')+' с'});
   if(!sc||!sc.length)sc=think(g,Math.min(ms,500),dp);
   // Іздеу нәтижесіз қалса да бот жүріссіз қалмайды (беттің қатып қалуы осыдан болған).
@@ -147,6 +154,9 @@ function setMode(m){mode=m;['stt','bd','inf','res'].forEach(x=>$(x).hidden=false
 $('nw').onclick=()=>{FORCE=null;g=init();hist=[];busy=false;src='';lastF=-1;if(mode==='play')clkSetup();if(me===1)bot();else show()};
 if($('tc'))$('tc').onchange=()=>$('nw').onclick();
 $('lv').onclick=()=>{lvl=(lvl+1)%LV.length;$('lv').textContent='Деңгей: '+LV[lvl].n;$('nw').onclick()};
+// Уақыт таңдалғанда бот сол режимге бейімделеді (блицте дебютті тез ойнайды).
+function tcNote(){const el=$('tcn');if(!el)return;const TF=tcFast();
+ el.textContent=TF?(TF===2?'Бюллет':TF===1?'Блиц/рапид':'Классика')+': бот дебютті кітаптан тез ойнайды, әр жүріске аз уақыт жұмсайды.':''}
 $('toan').onclick=()=>{$('rec').value=hist.join(' ');setMode('an');run()};
 $('ex').onclick=()=>{let s=init(),m=[];for(let k=0;k<36&&!s.over;k++){const l=legal(s),i=l[Math.random()*l.length|0];m.push(i+1);mov(s,i)}$('rec').value=m.join(' ');run()};
 $('go').onclick=run;
@@ -188,12 +198,19 @@ async function sbSaveDebut(lines){if(!SBU||!lines||!lines.length)return {ok:0,ms
  return {ok,msg:ok?ok+' дебют Supabase-қа сақталды (келесі ашқанда дебют тізімінде тұрады)':'Supabase-қа сақталмады'+(err?' ('+err+')':'')}}
 /* Сақталған дебюттерді қайта оқу: тек алғашқы DB_MOVE жүрісі кітапқа
    қосылады (қозғалтқыш бағасыз, салмағы 1) — бет тез ашылады. */
-async function sbLoadDebut(){if(!SBU)return 0;const DB_MOVE=36,DB_MAX=40;
+async function sbLoadDebut(){if(!SBU)return 0;const DB_MOVE=36,PAGE=500,MAX=5000;
  let last=0;try{last=+localStorage.getItem('jq_sbn')||0}catch(e){}
- try{const r=await fetch(SBU+'/rest/v1/debuts?select=id,moves&id=gt.'+last+'&order=id.asc&limit='+DB_MAX,{headers:sbdh()});
-  const a=await r.json();if(!Array.isArray(a)||!a.length)return 0;
+ try{
+  // Барлық дебют оқылады: бұрын бір сұраныс 40 жазбамен шектеліп,
+  // тізімде тек солар тұратын. Енді бет-бетімен (500) соңына дейін алынады.
+  const all=[];
+  for(let off=0;off<MAX;off+=PAGE){
+   const r=await fetch(SBU+'/rest/v1/debuts?select=id,moves&id=gt.'+last+'&order=id.asc&limit='+PAGE+'&offset='+off,{headers:sbdh()});
+   const a=await r.json();if(!Array.isArray(a)||!a.length)break;
+   all.push(...a);if(a.length<PAGE)break}
+  if(!all.length)return 0;
   let n=0,top=last;
-  for(const x of a){if(x.id>top)top=x.id;
+  for(const x of all){if(x.id>top)top=x.id;
    const mv=String(x.moves||'').split('').map(Number).filter(p=>p>=1&&p<=9);
    if(mv.length<4)continue;
    DBS.push(mv);
@@ -326,10 +343,10 @@ function learnA(){if(!A||!A.pl.length)return;const pl=A.pl,l=$('lan');
 // Оқу қорынан дебют жолдарын іздеу: кітаптағы жолдар ойынның соңына дейін.
 // Жол кітап бітетін жерде (не ойын аяқталғанда) тоқтайды, сондықтан
 // «Ойнау» басқанда бот үйретілген партияны соңына дейін ойнайды.
-function openList(){bookNote();if(!$('opn'))return;const found=[];let budget=6000;
+function openList(){bookNote();if(!$('opn'))return;const found=[];let budget=20000;
  // Барлық кітап жүрісі тармақталады: бір позицияда 3+ үйретілген жүріс болса да
  // әр партия өз жолымен тізімге түседі (бұрын тек 2 тармақ ашылған).
- function dfs(s,line,sc,d){if(budget--<0||found.length>=80||d>400)return;
+ function dfs(s,line,sc,d){if(budget--<0||found.length>=300||d>400)return;
   const b=BK.b[key(s)];
   const e=b?Object.entries(b).filter(x=>s.p[s.turn*9+ +x[0]-1]>0).sort((a,c)=>c[1]-a[1]).slice(0,9):[];
   if(!e.length){if(line.length>=2)found.push({line,sc});return}
@@ -346,8 +363,8 @@ function openList(){bookNote();if(!$('opn'))return;const found=[];let budget=600
   if(seen.has(k))continue;seen.add(k);list.push(x)}
  for(const d of DBS){const k=d.join(' ');if(seen.has(k))continue;seen.add(k);list.push({line:d,sc:1,db:1})}
  list.sort((a,b)=>b.line.length-a.line.length||b.sc-a.sc);
- OPENS=list.slice(0,10);
- $('opn').innerHTML=OPENS.length?OPENS.map((x,k)=>{const sh=x.line.slice(0,12).join(' ')+(x.line.length>12?' …':'');
+ OPENS=list.slice(0,300);
+ $('opn').innerHTML=OPENS.length?(list.length>OPENS.length?'<div class="note">Барлығы '+list.length+' дебют, алғашқы '+OPENS.length+' көрсетілді.</div>':'')+OPENS.map((x,k)=>{const sh=x.line.slice(0,12).join(' ')+(x.line.length>12?' …':'');
   return '<div class="mv"><span>'+(k+1)+'.</span><span>'+sh+'</span><small>'+x.line.length+' жүріс · '+(x.db?'Supabase':x.sc+' рет')+'</small><button class="btn g" style="padding:4px 10px" onclick="playLine('+k+')">Ойнау</button></div>'}).join(''):'<div class="note">Әзірге дебют жоқ. Талдаудан «Дебют ретінде үйрету» бассаңыз немесе .txt файл/суреттен үйретсеңіз, осында пайда болады.</div>'}
 // «Ойнау»: бот үйретілген жолды ойынның соңына дейін ұстайды (FORCE — бүкіл жол).
 function playLine(k){const x=OPENS[k];if(!x)return;FORCE=x.line.slice();setMode('play');me=+$('ec').value;src='Дебют: '+x.line.length+' жүріс — бот кітапты соңына дейін ойнайды.';if(!busy)show()}
