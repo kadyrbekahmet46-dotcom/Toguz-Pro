@@ -8,7 +8,7 @@
 <meta property="og:title" content="тоғызқұмалақ — онлайн платформа">
 <meta property="og:description" content="Қозғалтқышпен ойна, партияны талда, досыңмен ойна.">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#fbfbfd">
+<meta name="theme-color" content="#f3ece1">
 <link rel="stylesheet" href="a.css">
 <link rel="stylesheet" href="b.css">
 <link rel="stylesheet" href="c.css">
@@ -47,7 +47,7 @@
   </section>
 
   <div id="app" hidden>
-    <div class="tabs"><button data-m="an">Талдау</button><button data-m="play" class="on">Бот</button><button data-m="pl">Ойыншы</button><button data-m="tr">Үйрету</button><button data-m="on">Онлайн</button></div>
+    <div class="tabs"><button data-m="an">Талдау</button><button data-m="play" class="on">Бот</button><button data-m="pl">Ойыншы</button><button data-m="on">Онлайн</button></div>
 
     <div class="cols">
       <div class="col-main">
@@ -60,10 +60,33 @@
 
         <div id="ppl">
           <div class="panel">
-            <div class="row"><select id="ec" class="in"><option value="0">Ақ (1-ші)</option><option value="1">Қара (2-ші)</option></select><button class="btn g" id="nw">Қайта бастау</button><button class="btn g" id="lv">Деңгей: Толық күш</button><button class="btn g" id="toan">Осы партияны талдау</button></div>
-            <details id="bk"><summary class="btn g">+ Қозғалтқышқа ойын үйрету</summary>
-            <textarea id="bg" placeholder="Партияларды қойыңыз (бос жолмен бөліңіз). Қозғалтқыш осы жүрістерді дебют ретінде біледі."></textarea>
-            <div class="row"><button class="btn" id="ba">Үйрету</button><span class="note" id="bm"></span></div></details>
+            <div class="row"><select id="ec" class="in"><option value="0">Ақ (1-ші)</option><option value="1">Қара (2-ші)</option></select><select id="tc" class="in" title="Уақыт бақылауы"><option value="">Уақытсыз</option><optgroup label="Бюллет"><option value="1+0">1 мин</option></optgroup><optgroup label="Блиц"><option value="3+0">3 мин</option><option value="3+2">3 мин + 2 сек</option><option value="5+0">5 мин</option></optgroup><optgroup label="Рапид"><option value="10+0">10 мин</option><option value="10+5">10 мин + 5 сек</option><option value="15+10">15 мин + 10 сек</option></optgroup><optgroup label="Классика"><option value="30+0">30 мин</option><option value="30+20">30 мин + 20 сек</option></optgroup></select><button class="btn g" id="nw">Қайта бастау</button><button class="btn g" id="lv">Деңгей: Толық күш</button><button class="btn g" id="toan">Осы партияны талдау</button></div>
+            <div class="note" id="tcn"></div>
+            <div class="pfStats" id="bst" style="margin-top:6px"></div>
+            <div class="pfBar" id="bstBar" hidden>
+              <div class="pfBarTop"><span>Ботқа қарсы жеңіс үлесі</span><span id="bstWr">0%</span></div>
+              <div class="bar"><div id="bstWrBar" style="width:0%"></div></div>
+            </div>
+            <div class="note" id="bstNote" style="margin-top:8px"></div>
+            <div class="secTitle" style="margin-top:16px">Суреттен үйрету</div>
+            <div class="note">Галереядан қалағанша сурет таңдаңыз — санына шектеу жоқ. Агент суреттердегі кесте жазбаны (бірнеше баған болса да) оқып, алда тұрған жақтың дұрыс жүрістерін оқу қорына қосады.</div>
+            <div class="row"><label class="btn g" style="cursor:pointer">Сурет таңдау<input type="file" id="igm" accept="image/*" multiple hidden></label><button class="btn" id="igb">Оқып үйрету</button><button class="btn g" id="igs">Тоқтату</button><span class="note" id="igq"></span></div>
+            <div class="row"><label class="note" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="igh"> Қол жазба (адам толтырған хаттама)</label></div>
+            <div class="bar"><div id="igbar" style="width:0%"></div></div>
+            <div class="note" id="igst"></div>
+            <div id="igc" style="display:none;margin-top:10px">
+              <div class="note">OCR оқыған мәтін. Қате цифрларды түзетіңіз (әр жол: «1. 76 90») немесе жай ғана әр жұпты бір жолға жазыңыз («76 90»), содан кейін үйретіңіз.</div>
+              <textarea id="igt" rows="10" style="width:100%;box-sizing:border-box;margin-top:8px;padding:8px;font-family:ui-monospace,monospace;font-size:13px;border:1px solid #d9d9e0;border-radius:10px"></textarea>
+              <div class="row" style="margin-top:8px"><button class="btn" id="iglb">Осы жазбадан үйрету</button><button class="btn g" id="igcb">Жабу</button><span class="note" id="igcs"></span></div>
+            </div>
+            <div class="secTitle" style="margin-top:16px">.txt файлдан үйрету</div>
+            <div class="note">Партия жазбалары бар .txt файлдарды таңдаңыз (PlayOK жазбасы да жарайды: «1. 43(10) 87 2. 67(20) 44X …»). Бот әр жүрісті оқып, оқу қорына қосады. Файл санына шектеу жоқ. Үйретілген позицияда бот кітаптағы жүрістердің ең жақсысын ойнайды. Шектеу жоқ: кітапта жүріс болса, бот соны ойнайды. Әр үйретілген партия Supabase-қа да сақталады: сайт қайта ашылғанда сол дебюттер қайта оқылып, бот оларды дебют ретінде ұсынады.</div>
+            <div class="row"><label class="btn" style="cursor:pointer">.txt файл таңдау<input type="file" id="txf" accept=".txt,text/plain" multiple hidden></label><span class="note" id="txq"></span></div>
+            <div class="note" id="txst"></div>
+            <div class="secTitle" style="margin-top:16px">Оқу қоры</div>
+            <div class="note" id="bkn"></div>
+            <div class="row"><button class="btn g" id="tcl">Үйренген жүрістерді тазалау</button><label class="btn g" style="cursor:pointer">book.json қосу<input type="file" id="bkj" accept=".json,application/json" hidden></label><span class="note" id="bkm"></span></div>
+
           </div>
         </div>
 
@@ -74,15 +97,6 @@
           <textarea id="pg" placeholder="Оның партияларын қойыңыз. Партияларды бос жолмен бөліңіз."></textarea>
           <div class="row"><button class="btn" id="pa">Сақтау</button></div></details>
           <div class="note" id="pm"></div>
-        </div>
-
-        <div class="panel" id="trp" hidden>
-          <div class="row"><select id="tgm" class="in"><option value="10">10 партия</option><option value="30" selected>30 партия</option><option value="100">100 партия</option><option value="300">300 партия</option><option value="1000">1000 партия</option></select><select id="tsp" class="in"><option value="40">Жылдам</option><option value="120" selected>Қалыпты</option><option value="300">Баяу</option></select><button class="btn" id="tb3">Бастау</button><button class="btn g" id="ts3">Тоқтату</button></div>
-          <div class="row"><label class="note"><input type="checkbox" id="tfb" checked> Тақтаны көрсетпей, жылдам ойнату (тек прогресс көрінеді)</label></div>
-          <div class="note" id="tm">Екі бот бір-бірімен ойнайды. Жеңген жақтың жүрістері оқу қорына қосылады — сондықтан «Бот» режиміндегі қарсылас уақыт өте күшейеді.</div>
-          <div class="bar"><div id="tbar" style="width:0%"></div></div>
-          <div class="row"><label class="note"><input type="checkbox" id="tup" checked> Үйренген партияларды ортақ қорға жіберу (сіз рұқсат бергеннен кейін)</label></div>
-          <div class="row"><button class="btn g" id="tcl">Үйренген жүрістерді тазалау</button></div>
         </div>
 
         <div class="panel" id="po" hidden>
@@ -97,6 +111,7 @@
             <div class="row"><input id="nk" class="in" placeholder="Лақап ат (3-20 таңба)" style="flex:1"><button class="btn g" id="nks">Атын сақтау</button></div>
             <div class="note" id="lm"></div>
             <div id="lob">
+              <p class="note" style="margin:0 0 8px">Ойын құру батырмасын басқанда уақыт түрі сұралады: бюллет, блиц, рапид немесе классика.</p>
               <div class="row"><button class="btn" data-cm="w">Ойын құру (ақ)</button><button class="btn g" data-cm="b">Ойын құру (қара)</button></div>
               <div class="secTitle">Ашық ойындар</div><div id="ol"></div>
               <div class="secTitle" style="margin-top:18px">Турнирлер</div><div id="tl"></div>
@@ -118,6 +133,7 @@
           </div>
         </div>
 
+        <div id="clk" hidden></div>
         <div class="st" id="stt"></div>
         <div id="bd"></div>
       </div>
@@ -155,7 +171,6 @@
           <h3 class="panelTitle">Партия тарихы</h3>
           <div class="chips f">
             <button class="chipBtn on" data-hf="all">Барлығы</button>
-            <button class="chipBtn" data-hf="w">Жеңіс</button>
             <button class="chipBtn" data-hf="d">Тең</button>
             <button class="chipBtn" data-hf="l">Жеңіліс</button>
           </div>
@@ -167,6 +182,15 @@
   </section>
 
   <footer>Тоғызқұмалақ · тегін онлайн ойын</footer>
+</div>
+
+<div id="tcm" style="display:none;position:fixed;inset:0;z-index:60;align-items:center;justify-content:center;padding:16px;background:rgba(20,20,24,.45)">
+  <div class="panel" style="width:100%;max-width:430px;max-height:88vh;overflow:auto;margin:0">
+    <h3 class="panelTitle">Уақыт түрін таңдаңыз</h3>
+    <p class="note" style="margin-top:0">Сағат бірінші жүрістен басталады. Уақыты біткен жақ ұтылады.</p>
+    <div id="tcg"></div>
+    <div class="row" style="margin-top:12px"><button class="btn" id="tcc">Ойынды құру</button><button class="btn g" id="tcx">Бас тарту</button></div>
+  </div>
 </div>
 
 <script src="engine.js"></script>
