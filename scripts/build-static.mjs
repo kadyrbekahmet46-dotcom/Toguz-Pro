@@ -11,7 +11,7 @@ const client = join(out, "client");
 rmSync(out, { recursive: true, force: true });
 mkdirSync(client, { recursive: true });
 
-const files = ["index.html", "a.css", "b.css", "c.css", "app1.js", "app2.js", "engine.js"];
+const files = ["index.html", "a.css", "b.css", "c.css", "app1.js", "app1b.js", "app2.js", "engine.js"];
 for (const f of files) copyFileSync(join(root, f), join(client, f));
 
 // public/ ішіндегі суреттер, favicon және т.б.
