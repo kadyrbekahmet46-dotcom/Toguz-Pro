@@ -1,0 +1,14 @@
+{
+  "name": "toguz-telegram-agents",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Telegram «Алтын қор» суреттерін санға айналдырып, оқу қорын жинайтын 10 агент",
+  "scripts": {
+    "agents": "node run.cjs 10",
+    "pull": "node pull.cjs"
+  },
+  "dependencies": {
+    "jpeg-js": "^0.4.4",
+    "tesseract.js": "^7.0.0"
+  }
+}
