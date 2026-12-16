@@ -229,6 +229,53 @@
     return 50 + (t % 9 === 8 ? 8 : 0);
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Атсырату бағасы (екінші ұту жолы)                                  */
+  /* ------------------------------------------------------------------ */
+
+  // pl-дің өз жағындағы (0..8) тас саны.
+  function sideStones(s, pl) {
+    let n = 0;
+    const b = pl * 9;
+    for (let i = 0; i < 9; i++) n += s.p[b + i];
+    return n;
+  }
+
+  // Қарсыласты атсыратуға қаншалықты жақынбыз (0..1).
+  // Тақтадағы тас саны ешқашан көбеймейді (тек қазанға кетеді немесе орнын
+  // ауыстырады), сондықтан қарсылас жағындағы тас нөлге ұмтылған сайын
+  // атсырау жақындайды. Бос отаулардың көбеюі де соған ықпал етеді.
+  function asyP(s, pl) {
+    const ob = (1 - pl) * 9;
+    let opp = 0;
+    let pits = 0;
+    for (let i = 0; i < 9; i++) {
+      const n = s.p[ob + i];
+      opp += n;
+      if (n) pits++;
+    }
+    if (!opp) return 0;
+    const near = 1 - opp / 81;
+    const sparse = 1 - pits / 9;
+    return near * near * (0.65 + 0.35 * sparse);
+  }
+
+  // Атсырағанда өз жағындағы қалған тас түгел қазанға түседі, сондықтан
+  // баға «жақындық × өз тастарым» болып өседі.
+  function asyW(s, pl) {
+    const a = asyP(s, pl);
+    return a ? a * sideStones(s, pl) * 45 : 0;
+  }
+
+  // 82-ге жету қиындаған сайын атсырату жолының салмағы артады:
+  // қазаннан артта қалсақ — қуып жету қиын, ал қарсылас 81-ге жетсе —
+  // 82-ге жету мүмкін емес, атсырату жалғыз жол болып қалады.
+  function asyWeight(s, pl) {
+    if (s.k[1 - pl] >= WIN - 1) return 3.5;
+    const lead = s.k[1 - pl] - s.k[pl];
+    return lead > 0 ? 1 + Math.min(2, lead / 25) : 1;
+  }
+
   function ev0(s) {
     if (s.over) return terminal(s);
     const p = s.p;
@@ -250,6 +297,9 @@
     v += 7 * (threat(s, 0) - threat(s, 1));
     v += open * 2; // жүріс таңдауы (ашық отаулар)
     v += s.turn === 0 ? 4 : -4; // темп
+    // Атсырату жолы: 82-ге жету қиындағанда бағасы мен салмағы өседі.
+    v += asyW(s, 0) * asyWeight(s, 0);
+    v -= asyW(s, 1) * asyWeight(s, 1);
     return v;
   }
 
@@ -269,11 +319,53 @@
 
   const TT = new Map();
   const KILL = [];
+  // Тарих эвристикасы: жақ × отау (0..17), әр жақтың өз жүрісі бөлек бағаланады.
   let HIST = new Int32Array(18);
   let nodes = 0;
   let deadline = 0;
   let stopped = false;
   let lastDepth = 0;
+
+  /*
+   * Жүрісті кері қайтару: әр түйінде cl(s) арқылы жаңа объект жасаудың
+   * орнына позиция стенкаға жазылып, жүрістен кейін сол күйге қайтарылады.
+   * Бұл тармақтау жылдамдығын бірнеше есе арттырады, демек тереңдікті де.
+   */
+  const MAXP = 256;
+  const SP = new Int16Array(MAXP * PITS);
+  const SK = new Int16Array(MAXP * 2);
+  const ST = new Int8Array(MAXP * 2);
+  const SU = new Int8Array(MAXP);
+  const SOVER = new Uint8Array(MAXP);
+  let SPN = 0;
+
+  function snap(s) {
+    const b = SPN * PITS;
+    const k = SPN * 2;
+    const p = s.p;
+    for (let i = 0; i < PITS; i++) SP[b + i] = p[i];
+    SK[k] = s.k[0];
+    SK[k + 1] = s.k[1];
+    ST[k] = s.t[0];
+    ST[k + 1] = s.t[1];
+    SU[SPN] = s.turn;
+    SOVER[SPN] = s.over ? 1 : 0;
+    SPN++;
+  }
+
+  function unsnap(s) {
+    SPN--;
+    const b = SPN * PITS;
+    const k = SPN * 2;
+    const p = s.p;
+    for (let i = 0; i < PITS; i++) p[i] = SP[b + i];
+    s.k[0] = SK[k];
+    s.k[1] = SK[k + 1];
+    s.t[0] = ST[k];
+    s.t[1] = ST[k + 1];
+    s.turn = SU[SPN];
+    s.over = SOVER[SPN] === 1;
+  }
 
   const now =
     typeof performance !== "undefined" && performance.now
@@ -325,7 +417,7 @@
           if (m === ks[0]) v += 9e5;
           else if (m === ks[1]) v += 8e5;
         }
-        v += HIST[m];
+        v += HIST[s.turn * 9 + m];
       }
       scored.push([v, m]);
     }
@@ -345,17 +437,26 @@
     const moves = legal(s);
     if (!moves.length) return stand;
     const tactical = [];
+    // Қарсылас жағында аз тас қалса, атсыратуға әкелетін «тыныш» жүріс те
+    // тактикалық: ойын бірден бітіп, қалған тас қазанға кетеді.
+    const gated = sideStones(s, 1 - s.turn) <= 9;
     for (let i = 0; i < moves.length; i++) {
       const g = gainOf(s, moves[i]);
       if (g > 0) tactical.push([g, moves[i]]);
+      else if (gated) {
+        const c = cl(s);
+        mov(c, moves[i]);
+        if (c.over) tactical.push([200, moves[i]]);
+      }
     }
     if (!tactical.length) return stand;
     tactical.sort((a, b) => b[0] - a[0]);
 
     for (let i = 0; i < tactical.length; i++) {
-      const c = cl(s);
-      mov(c, tactical[i][1]);
-      const v = -quiesce(c, -beta, -alpha, qd + 1);
+      snap(s);
+      mov(s, tactical[i][1]);
+      const v = -quiesce(s, -beta, -alpha, qd + 1);
+      unsnap(s);
       if (stopped) return 0;
       if (v >= beta) return v;
       if (v > alpha) alpha = v;
@@ -367,6 +468,9 @@
     nodes++;
     if (timedOut()) return 0;
     if (s.over) return evPl(s, s.turn); // партия бітті, түрі маңызды емес
+    // Қарсылас жағында 3 тастан аз қалса — атсырау бір–екі жүрісте шешіледі,
+    // сондықтан соңына дейін қараймыз (ұзарту шектелген, тереңдік өспесін).
+    if (ply < 40 && depth <= 2 && sideStones(s, 1 - s.turn) <= 3) depth += 1;
     if (depth <= 0) return quiesce(s, alpha, beta, 0);
 
     hashState(s);
@@ -388,22 +492,37 @@
     orderMoves(s, moves, ttMove, ply);
 
     const startAlpha = alpha;
+    // Late move pruning: тар терезеде (PV емес) тереңдік 1-де соңғы тыныш
+    // жүрістер қаралмайды — босаған уақыт тереңдікке жұмсалады.
+    const lmp = depth === 1 && beta - alpha <= 1 ? 5 : 0;
     let best = -INF;
     let bestMove = moves[0];
     let flag = 1; // 1 = upper, 0 = exact, 2 = lower
     for (let i = 0; i < moves.length; i++) {
       const m = moves[i];
-      const c = cl(s);
-      mov(c, m);
+      // Тыныш па (бірден алатын пайдасы жоқ па) — жүріс жасалмай тұрып есептеледі.
+      const quiet = gainOf(s, m) === 0;
+      if (lmp && i >= lmp && m !== ttMove && quiet) continue;
+      snap(s);
+      mov(s, m);
+      const c = s;
       let v;
       if (i === 0) {
         v = -negamax(c, depth - 1, -beta, -alpha, ply + 1);
       } else {
-        v = -negamax(c, depth - 1, -alpha - 1, -alpha, ply + 1);
-        if (v > alpha && v < beta && !stopped) {
+        // Late move reduction: кейінгі тыныш жүрістер тайыз ізделеді,
+        // альфадан асса — толық тереңдікпен қайта тексеріледі.
+        let red = 0;
+        if (depth >= 3 && i >= 3 && m !== ttMove && quiet) {
+          red = 1;
+          if (i >= 6 && depth >= 5) red = 2;
+        }
+        v = -negamax(c, depth - 1 - red, -alpha - 1, -alpha, ply + 1);
+        if (v > alpha && !stopped) {
           v = -negamax(c, depth - 1, -beta, -alpha, ply + 1);
         }
       }
+      unsnap(s);
       if (stopped) return 0;
       if (v > best) {
         best = v;
@@ -428,7 +547,8 @@
         ks[1] = ks[0];
         ks[0] = bestMove;
       }
-      if (HIST[bestMove] < 1e6) HIST[bestMove] += depth * depth;
+      const hi = s.turn * 9 + bestMove;
+      if (HIST[hi] < 1e6) HIST[hi] += depth * depth;
     }
     return best;
   }
@@ -438,6 +558,7 @@
     nodes = 0;
     stopped = false;
     deadline = now() + (ms || 900);
+    SPN = 0;
     const moves = legal(s);
     const out = [];
     if (!moves.length) return out;
@@ -454,17 +575,55 @@
     return out;
   }
 
+  // Бір тереңдіктегі түбір жүрістерін тар терезеде іздеу (aspiration).
+  // fail — терезе жеткіліксіз болды, шақырушы кеңейтіп қайта іздейді.
+  // Талдау үшін: әр түбір жүрісі толық терезеде ізделеді, сондықтан
+  // барлық баға дәл (PVS-тің «үзілген» шекаралары емес).
+  function searchRootExact(s, moves, depth) {
+    const list = [];
+    for (let k = 0; k < moves.length; k++) {
+      const c = cl(s);
+      mov(c, moves[k]);
+      const v = -negamax(c, depth - 1, -INF, INF, 1);
+      if (stopped) break;
+      list.push({ i: moves[k], v });
+    }
+    return { list, fail: false };
+  }
+
+  function searchRoot(s, moves, depth, alphaIn, betaIn) {
+    const list = [];
+    let alpha = alphaIn;
+    for (let k = 0; k < moves.length; k++) {
+      const c = cl(s);
+      mov(c, moves[k]);
+      let v;
+      if (k === 0) v = -negamax(c, depth - 1, -betaIn, -alpha, 1);
+      else {
+        v = -negamax(c, depth - 1, -alpha - 1, -alpha, 1);
+        if (v > alpha && v < betaIn && !stopped)
+          v = -negamax(c, depth - 1, -betaIn, -alpha, 1);
+      }
+      if (stopped) break;
+      list.push({ i: moves[k], v });
+      if (v > alpha) alpha = v;
+      if (v >= betaIn) return { list, fail: true };
+    }
+    return { list, fail: alpha <= alphaIn };
+  }
+
   /*
    * Уақыт шектеулі іздеу. Қайтарады: [{i, v}, ...] — ең жақсы жүріс бірінші.
    * ms — миллисекунд, maxd — ең үлкен тереңдік, onProg — әр тереңдіктен кейін
    * шақырылатын функция ({d, nodes, ms, v}).
    */
-  function think(s, ms, maxd, onProg) {
+  function think(s, ms, maxd, onProg, exact) {
     const t0 = now();
     nodes = 0;
     stopped = false;
     lastDepth = 0;
     deadline = t0 + Math.max(60, ms | 0);
+    SPN = 0;
     KILL.length = 0;
     HIST = new Int32Array(18);
     if (TT.size > 250000) TT.clear();
@@ -482,29 +641,24 @@
     best.sort((a, b) => b.v - a.v);
 
     const cap = maxd || 40;
-    for (let d = 2; d <= cap; d++) {
-      const res = [];
-      let alpha = -INF;
-      for (let k = 0; k < moves.length; k++) {
-        const m = moves[k];
-        const c = cl(s);
-        mov(c, m);
-        let v;
-        if (k === 0) {
-          v = -negamax(c, d - 1, -INF, -alpha, 1);
-        } else {
-          v = -negamax(c, d - 1, -alpha - 1, -alpha, 1);
-          if (v > alpha && !stopped) v = -negamax(c, d - 1, -INF, -alpha, 1);
-        }
-        if (stopped) break;
-        res.push({ i: m, v });
-        if (v > alpha) alpha = v;
+    let prev = null;
+    let aw = 350;
+    for (let d = 2; d <= cap; ) {
+      const wide = d < 4 || prev === null || Math.abs(prev) > 350000;
+      const lo = wide ? -INF : prev - aw;
+      const hi = wide ? INF : prev + aw;
+      const r = exact ? searchRootExact(s, moves, d) : searchRoot(s, moves, d, lo, hi);
+      if (r.fail && !wide && !stopped) {
+        aw = Math.min(400000, aw * 4); // терезе тар — кеңейтіп қайталаймыз
+        continue;
       }
-      if (stopped || res.length !== moves.length) break;
-      res.sort((a, b) => b.v - a.v);
-      best = res;
+      if (stopped || r.fail || r.list.length !== moves.length) break;
+      r.list.sort((a, b) => b.v - a.v);
+      best = r.list;
       lastDepth = d;
-      moves = res.map((x) => x.i);
+      prev = best[0].v;
+      aw = 350;
+      moves = best.map((x) => x.i);
       if (onProg) {
         try {
           onProg({ d, nodes, ms: now() - t0, v: best[0].v });
@@ -512,6 +666,7 @@
       }
       if (Math.abs(best[0].v) > 350000) break; // нәтиже анық
       if (now() > deadline) break;
+      d++;
     }
 
     const out = best.map((x) => ({ i: x.i, v: x.v }));
@@ -536,6 +691,9 @@
     ev0,
     evPl,
     wp,
+    asyW,
+    asyP,
+    sideStones,
     root,
     think,
     resetTT,
