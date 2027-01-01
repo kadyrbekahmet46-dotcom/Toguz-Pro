@@ -10,6 +10,8 @@ node pull.cjs --pages 2          # арнаның соңғы 2 беті (ашы�
 node pull.cjs --before 28000     # белгілі бір жазбадан артқа қарай
 node pull.cjs --inbox            # tools/tg/inbox ішіндегі суреттер/.txt
 node pull.cjs --bot              # Bot API (TG_BOT_TOKEN болса)
+node pull.cjs --bot --group      # жаңа группадан (Алтынқор жиге) оқу
+node pull.cjs --group --dry      # группадан тек тексеру, жазбай
 node pull.cjs --dry              # Supabase-қа жазбай, тек тексеру
 ```
 
@@ -26,8 +28,22 @@ node pull.cjs --dry              # Supabase-қа жазбай, тек тексе
   Project settings → Secrets) салынады.
 - Кілт болмаса — Tesseract (қолжазбада нәтижесі 0).
 
+## Автоматты алу (GitHub Actions)
+
+`.github/workflows/tg-pull.yml` сайттың депозиторында әр 6 сағат сайын
+`auto.cjs --pages 1` іске қосады. Жаңа жазбалар Supabase `public.debuts`
+кестесіне жазылады, сайт ашылғанда оларды өзі жүктейді.
+
+Іске қосу үшін GitHub депозиторында (Settings → Secrets and variables →
+Actions → New repository secret) `GEMINI_API_KEY` деген құпияны сақтаңыз.
+Қолмен іске қосу: Actions → «Telegram арнасынан ойын алу» → Run workflow.
+Квота бітсе (429), жазба өңделді деп белгіленбейді — келесі жүрісте қайта
+оқылады.
+
 `--bot` режимі үшін ботты арнаға админ қосып, токенді `TG_BOT_TOKEN` деп
-сақтау керек.
+сақтау керек. `--group` үшін ботты «Алтынқор жиге» группасына админ қосып
+(қазір қосылған), сол токенді қолданады. Группа күйі `out/pull-state-group.json`-да
+сақталады, арна күйі `out/pull-state.json`-да.
 
 9qum.com сайтында партиялар тіркеусіз көрінбейді (ойын тарихы жеке
 аккаунтта, API жабық) — сондықтан ол көз қосылмады.
