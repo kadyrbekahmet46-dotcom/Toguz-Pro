@@ -1,0 +1,43 @@
+name: Telegram арнасынан ойын алу
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: tg-pull
+  cancel-in-progress: false
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: tools/tg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: freebuff/5d0d39b7a4810128d416b327
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Алдыңғы күйді қайтару
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/tg/out
+          key: tg-pull-state-${{ github.run_id }}
+          restore-keys: tg-pull-state-
+      - name: Тәуелділіктер
+        run: npm install --no-audit --no-fund
+      - name: Арнаның жаңа жазбаларын оқып, Supabase-қа жазу
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node auto.cjs --pages 1
+      - name: Күйді сақтау
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: tools/tg/out
+          key: tg-pull-state-${{ github.run_id }}
